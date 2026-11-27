@@ -15,7 +15,7 @@ Attache allows you to download, cache, relocate, and load dependencies at runtim
 
 - **Runtime Dependency Loading**: Download and load Maven artifacts at runtime
 - **Relocation Support**: Relocate packages to avoid conflicts using jar-relocator
-- **Multiple Platforms**: Support for standalone Java applications, Bukkit-family plugins, BungeeCord plugins, and Velocity plugins
+- **Multiple Platforms**: Support for standalone Java applications, Bukkit-family plugins, BungeeCord plugins, Velocity plugins and NeoForge mods
 - **Repository Management**: Support for Maven Central, Maven Local, custom repositories, and more
 - **Isolated Class Loading**: Load libraries in isolated class loaders when needed
 - **Checksum Verification**: Verify downloaded libraries with SHA-256 checksums
@@ -266,6 +266,36 @@ public final class MyProxyPlugin extends Plugin {
 	}
 }
 ```
+
+### NeoForge
+
+On NeoForge, Attache is not bundled into a mod: a server installs `me.whereareiam:attache-neoforge` in its `mods/`
+folder, and every mod that carries Attache descriptors gets its libraries from it. NeoForge builds its module layers
+before any mod runs and closes them, so the libraries are handed over while it is still looking for mods: Attache's
+locator reads the descriptors of the jars in `mods/` (and, in a development run, of the class path), downloads the
+libraries into `<game>/attache/`, and gives them to NeoForge's jar-in-jar selection as one library that nests them all.
+NeoForge then loads one version of every library across what all mods nest and what Attache brings, as it does for
+nested jars. A library the game itself ships (Guava, Gson, a client's ICU4J) is left out, at any version.
+
+```kotlin
+// the mod's build: declare its libraries to Attache, nothing to shade or relocate
+plugins { id("me.whereareiam.attache") }
+
+dependencies {
+    attache(libs.guice)
+    attacheApi(libs.configura)
+}
+
+// a development run (ModDevGradle) gets the locator on its launch class path
+dependencies {
+    "additionalRuntimeClasspath"("me.whereareiam:attache-neoforge:VERSION")
+}
+```
+
+A library that NeoForge loads as a plain jar lands in its plugin layer, which every mod sees. A library whose code uses
+the game's classes names itself a game library in its manifest (`FMLModType: GAMELIBRARY`). Unit tests that run in a
+loaded game have the locator in `neoForgeTestLibraries` and leave the libraries off their class path
+(`attache { librariesOnTestRuntime.set(false) }`).
 
 ### Zero-Config Runtime Loading
 
