@@ -235,7 +235,7 @@ class TransitiveDependencyTest {
 		}
 
 		@Override
-		protected void addToClasspath(@NotNull Path file) {
+		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 			addedToClasspathCount++;
 			addedPaths.add(file);
 			System.out.println("Added to classpath: " + file);

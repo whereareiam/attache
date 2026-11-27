@@ -29,6 +29,7 @@ public class AttacheExtension {
 	private final ObjectFactory objects;
 	private final Property<Boolean> transitive;
 	private final Property<Boolean> addMavenCentral;
+	private final Property<Boolean> librariesOnTestRuntime;
 	private final SetProperty<String> repositories;
 	private final ListProperty<DescriptorRelocation> relocations;
 	private final Map<String, AttacheLibraryMetadata> libraries = new LinkedHashMap<>();
@@ -43,6 +44,7 @@ public class AttacheExtension {
 		this.objects = Objects.requireNonNull(objects, "objects");
 		this.transitive = objects.property(Boolean.class);
 		this.addMavenCentral = objects.property(Boolean.class);
+		this.librariesOnTestRuntime = objects.property(Boolean.class).convention(true);
 		this.repositories = objects.setProperty(String.class);
 		this.relocations = objects.listProperty(DescriptorRelocation.class).convention(Collections.emptyList());
 		this.groups = objects.domainObjectContainer(AttacheGroup.class, name -> new AttacheGroup(objects, name, this));
@@ -62,6 +64,19 @@ public class AttacheExtension {
 	@NotNull
 	public Property<Boolean> getTransitive() {
 		return transitive;
+	}
+
+	/**
+	 * Whether the project's tests run with its declared libraries on their class path, as tests that run outside Attache
+	 * need; {@code true} by default. A project whose tests run inside the application, which loads its libraries through
+	 * Attache (NeoForge's unit tests in a loaded game), sets it to {@code false}, so no library is there twice. Its tests
+	 * still compile against them.
+	 *
+	 * @return whether the declared libraries are on the test runtime class path
+	 */
+	@NotNull
+	public Property<Boolean> getLibrariesOnTestRuntime() {
+		return librariesOnTestRuntime;
 	}
 
 	@NotNull

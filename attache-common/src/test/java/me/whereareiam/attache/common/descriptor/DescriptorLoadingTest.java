@@ -7,6 +7,7 @@ import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
 import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
 import me.whereareiam.attache.type.Level;
 import me.whereareiam.attache.type.VerbosityMode;
+import me.whereareiam.attache.model.LibraryRequest;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -311,7 +312,7 @@ class DescriptorLoadingTest {
 		}
 
 		@Override
-		protected void addToClasspath(@NotNull Path file) {
+		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 			loadedArtifacts.add(file.getFileName().toString());
 		}
 

@@ -7,6 +7,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -55,6 +56,13 @@ public interface DependencyResolver extends AutoCloseable {
 	/**
 	 * Releases transports and other resolver-owned resources. Further resolution is rejected.
 	 */
+	/**
+	 * Orders versions as the repositories' format does, oldest first: Maven's version order.
+	 *
+	 * @return the order of versions
+	 */
+	@NotNull Comparator<String> versionOrder();
+
 	@Override
 	void close();
 }

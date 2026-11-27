@@ -7,6 +7,7 @@ import me.whereareiam.attache.common.BaseLibraryManager;
 import me.whereareiam.attache.launcher.AttacheLauncher;
 import me.whereareiam.attache.type.Level;
 import me.whereareiam.attache.type.VerbosityMode;
+import me.whereareiam.attache.model.LibraryRequest;
 import org.jetbrains.annotations.NotNull;
 import org.slf4j.Logger;
 
@@ -112,7 +113,7 @@ public class VelocityLibraryManager extends BaseLibraryManager {
 	 * @param file the file to add
 	 */
 	@Override
-	protected void addToClasspath(@NotNull Path file) {
+	protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 		proxyServer.getPluginManager().addToClasspath(pluginContainer.getInstance().get(), file);
 	}
 

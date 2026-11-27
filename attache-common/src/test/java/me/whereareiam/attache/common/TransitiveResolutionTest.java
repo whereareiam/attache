@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
@@ -96,13 +97,28 @@ class TransitiveResolutionTest {
 	}
 
 	@Test
-	void rejectsTwoVersionsOfOneLibraryInAGraph() {
-		LibraryRequest first = LibraryRequest.builder().groupId("test").artifactId("library").version("1").resolveTransitiveDependencies(true).build();
-		LibraryRequest second = first.toBuilder().version("2").build();
+	void loadsTheNewestOfTwoVersionsOfOneLibrary() {
+		LibraryRequest older = LibraryRequest.builder().groupId("test").artifactId("library").version("1").build();
+		LibraryRequest newer = older.toBuilder().version("2").build();
+		LibraryRequest other = LibraryRequest.builder().groupId("test").artifactId("other").version("1").build();
 
 		try (Manager manager = new Manager(directory, owner -> new FakeResolver(directory.resolve("dependency.jar")))) {
-			assertThrows(IllegalStateException.class, () -> manager.resolveDependencyGraph(List.of(first, second)));
+			assertEquals(List.of(newer, other), manager.resolveDependencyGraph(List.of(older, newer, other)));
 		}
+	}
+
+	@Test
+	void needsNoResolverWhenEveryLibraryHasOneVersion() {
+		AtomicInteger creations = new AtomicInteger();
+		LibraryRequest library = LibraryRequest.builder().groupId("test").artifactId("library").version("1").build();
+
+		try (Manager manager = new Manager(directory, owner -> {
+			creations.incrementAndGet();
+			return new FakeResolver(directory.resolve("dependency.jar"));
+		})) {
+			assertEquals(List.of(library), manager.resolveDependencyGraph(List.of(library)));
+		}
+		assertEquals(0, creations.get());
 	}
 
 	private ResolvedDependency dependency(String artifactId, LibraryRequest... dependents) {
@@ -141,7 +157,7 @@ class TransitiveResolutionTest {
 		@Override public @NotNull List<LibraryRequest> resolveDependencyGraph(@NotNull List<LibraryRequest> libraries) {
 			return super.resolveDependencyGraph(libraries);
 		}
-		@Override protected void addToClasspath(@NotNull Path file) { }
+		@Override protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) { }
 		@Override public <T> void loadLibrary(@NotNull T request) { loaded.add(adaptLibrary(request)); }
 	}
 
@@ -154,6 +170,11 @@ class TransitiveResolutionTest {
 		private boolean closed;
 
 		FakeResolver(Path file) { this.file = file; }
+
+		@Override
+		public @NotNull Comparator<String> versionOrder() {
+			return Comparator.naturalOrder();
+		}
 
 		@Override
 		public @NotNull Collection<ResolvedArtifact> resolve(
