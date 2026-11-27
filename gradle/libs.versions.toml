@@ -15,6 +15,10 @@ bungee = "26.1-R0.1-SNAPSHOT"
 bukkit = "26.1.2-R0.1-SNAPSHOT"
 paper = "26.1.2.build.63-stable"
 velocity = "3.4.0-SNAPSHOT"
+# NeoForge 21.1 (Minecraft 1.21.1): its mod loader and what the loader's locator API is made of
+fancymodloader = "4.0.45"
+modlauncher = "11.0.5"
+securejarhandler = "3.0.8"
 
 # platforms apis -> spring
 spring-boot = "4.0.1"
@@ -44,6 +48,9 @@ bungee = { group = "net.md-5", name = "bungeecord-api", version.ref = "bungee" }
 bukkit = { group = "org.spigotmc", name = "spigot-api", version.ref = "bukkit" }
 paper = { group = "io.papermc.paper", name = "paper-api", version.ref = "paper" }
 velocity = { group = "com.velocitypowered", name = "velocity-api", version.ref = "velocity" }
+fancymodloader = { group = "net.neoforged.fancymodloader", name = "loader", version.ref = "fancymodloader" }
+modlauncher = { group = "cpw.mods", name = "modlauncher", version.ref = "modlauncher" }
+securejarhandler = { group = "cpw.mods", name = "securejarhandler", version.ref = "securejarhandler" }
 
 # platform apis -> spring
 spring-boot-autoconfigure = { group = "org.springframework.boot", name = "spring-boot-autoconfigure", version.ref = "spring-boot" }
