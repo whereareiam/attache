@@ -78,6 +78,13 @@ class AttachePluginFunctionalTest {
 					        check("gson" in compileOnlyApiNames)
 					        check("commons-lang3" !in compileOnlyNames)
 					        check("commons-lang3" !in compileOnlyApiNames)
+					        // Tests run outside Attache, so the libraries it would load are on their class path.
+					        val testCompileNames = configurations.testCompileClasspath.get().allDependencies.map { it.name }.toSet()
+					        val testRuntimeNames = configurations.testRuntimeClasspath.get().allDependencies.map { it.name }.toSet()
+					        check("gson" in testCompileNames)
+					        check("gson" in testRuntimeNames)
+					        check("commons-lang3" !in testCompileNames)
+					        check("commons-lang3" in testRuntimeNames)
 					    }
 					}
 					""");
@@ -99,12 +106,170 @@ class AttachePluginFunctionalTest {
 		assertTrue(Files.exists(descriptor));
 		assertTrue(xml.contains("artifact-id=\"gson\""));
 		assertTrue(xml.contains("artifact-id=\"commons-lang3\""));
-		assertTrue(libraryBlock(xml, "gson").contains("resolve-transitive-dependencies=\"true\""));
+		// Gradle has resolved the library; Attache loads the list as it is.
+		assertTrue(libraryBlock(xml, "gson").contains("resolve-transitive-dependencies=\"false\""));
 		assertTrue(xml.contains("pattern=\"com.google.gson\""));
 		assertTrue(xml.contains("relocated-pattern=\"example.libs.gson\""));
 		assertTrue(Files.exists(pom));
 		assertTrue(pomXml.contains("<artifactId>gson</artifactId>"));
         assertFalse(pomXml.contains("<artifactId>commons-lang3</artifactId>"));
+	}
+
+	@Test
+	void wiresTheJavaPluginsAppliedAfterIt() throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+
+				dependencyResolutionManagement {
+				    repositories {
+				        mavenCentral()
+				    }
+				}
+				""");
+
+		writeFile("build.gradle.kts", """
+				plugins {
+				    id("me.whereareiam.attache")
+				    `java-library`
+				}
+
+				dependencies {
+				    attacheApi("com.google.code.gson:gson:2.13.2")
+				}
+
+				tasks.register("verifyAttacheCompileScopes") {
+				    doLast {
+				        check("gson" in configurations.compileOnly.get().allDependencies.map { it.name })
+				        check("gson" in configurations.compileOnlyApi.get().allDependencies.map { it.name })
+				        check("gson" in configurations.testRuntimeClasspath.get().allDependencies.map { it.name })
+				    }
+				}
+				""");
+
+		BuildResult result = GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withPluginClasspath()
+				.withArguments("generateAttacheDescriptor", "verifyAttacheCompileScopes")
+				.build();
+
+		assertEquals(SUCCESS, result.task(":generateAttacheDescriptor").getOutcome());
+		assertEquals(SUCCESS, result.task(":verifyAttacheCompileScopes").getOutcome());
+	}
+
+	@Test
+	void listsWhatALibraryBringsWithItsSettingsAndGroup() throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+
+				dependencyResolutionManagement {
+				    repositories {
+				        mavenCentral()
+				    }
+
+				    versionCatalogs {
+				        create("libs") {
+				            library("commonsText", "org.apache.commons:commons-text:1.12.0")
+				            library("commonsConfiguration", "org.apache.commons:commons-configuration2:2.11.0")
+				            library("slf4jSimple", "org.slf4j:slf4j-simple:2.0.16")
+				        }
+				    }
+				}
+				""");
+
+		writeFile("build.gradle.kts", """
+				import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension
+
+				plugins {
+				    java
+				    id("me.whereareiam.attache")
+				}
+
+				dependencies {
+				    attache(libs.commonsText)
+				}
+
+				extensions.configure<AttacheExtension>("attache") {
+				    transitive.set(true)
+
+				    library(libs.commonsText) {
+				        relocate("org.apache.commons.lang3", "example.libs.lang3")
+				    }
+				    library(libs.commonsConfiguration) {
+				        excludeTransitive("commons-logging", "commons-logging")
+				    }
+
+				    group("logging") {
+				        library(libs.slf4jSimple)
+				    }
+				    group("configuration") {
+				        library(libs.commonsConfiguration)
+				    }
+				}
+				""");
+
+		BuildResult result = GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withPluginClasspath()
+				.withArguments("generateAttacheDescriptor")
+				.build();
+
+		assertEquals(SUCCESS, result.task(":generateAttacheDescriptor").getOutcome());
+
+		String xml = Files.readString(tempDir.resolve("build/generated/resources/attache/META-INF/attache/fixture/attache.xml"));
+		// commons-lang3 comes with commons-text, loaded by default and relocated as commons-text is.
+		String lang = libraryBlock(xml, "commons-lang3");
+		assertTrue(lang.contains("relocated-pattern=\"example.libs.lang3\""));
+		assertFalse(lang.contains("group="));
+		// slf4j-api comes only with the logging group's library, so it belongs to that group.
+		assertTrue(libraryBlock(xml, "slf4j-api").contains("group=\"logging\""));
+		// commons-configuration2's excluded dependency is left out of what Gradle resolves.
+		assertTrue(libraryBlock(xml, "commons-configuration2").contains("group=\"configuration\""));
+		assertFalse(xml.contains("artifact-id=\"commons-logging\""));
+	}
+
+	@Test
+	void leavesTheLibrariesOffTheTestRuntimeWhereTestsRunInsideTheApplication() throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+
+				dependencyResolutionManagement {
+				    repositories {
+				        mavenCentral()
+				    }
+				}
+				""");
+
+		writeFile("build.gradle.kts", """
+				import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension
+
+				plugins {
+				    java
+				    id("me.whereareiam.attache")
+				}
+
+				dependencies {
+				    attache("com.google.code.gson:gson:2.13.2")
+				}
+
+				extensions.configure<AttacheExtension>("attache") {
+				    librariesOnTestRuntime.set(false)
+				}
+
+				tasks.register("verifyTestScopes") {
+				    doLast {
+				        check("gson" in configurations.testCompileClasspath.get().allDependencies.map { it.name })
+				        check("gson" !in configurations.testRuntimeClasspath.get().allDependencies.map { it.name })
+				    }
+				}
+				""");
+
+		BuildResult result = GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withPluginClasspath()
+				.withArguments("verifyTestScopes")
+				.build();
+
+		assertEquals(SUCCESS, result.task(":verifyTestScopes").getOutcome());
 	}
 
 	@Test
@@ -156,6 +321,8 @@ class AttachePluginFunctionalTest {
 				        val compileOnlyNames = configurations.compileOnly.get().allDependencies.map { it.name }.toSet()
 				        check("commons-text" in compileOnlyNames)
 				        check("commons-lang3" in compileOnlyNames)
+				        val testRuntimeNames = configurations.testRuntimeClasspath.get().allDependencies.map { it.name }.toSet()
+				        check("commons-text" in testRuntimeNames)
 				        check(configurations.findByName("attacheTextTools") != null)
 				    }
 				}
@@ -241,8 +408,8 @@ class AttachePluginFunctionalTest {
 				
 				    versionCatalogs {
 				        create("libs") {
-				            library("gson", "com.google.code.gson:gson:2.13.2")
-				            library("commonsLang", "org.apache.commons:commons-lang3:3.17.0")
+				            library("commonsText", "org.apache.commons:commons-text:1.12.0")
+				            library("slf4jSimple", "org.slf4j:slf4j-simple:2.0.16")
 				        }
 				    }
 				}
@@ -257,14 +424,14 @@ class AttachePluginFunctionalTest {
 					}
 					
 					dependencies {
-					    attache(libs.gson)
-					    attache(libs.commonsLang)
+					    attache(libs.commonsText)
+					    attache(libs.slf4jSimple)
 					}
 					
 					extensions.configure<AttacheExtension>("attache") {
 					    transitive.set(true)
 					
-					    library(libs.commonsLang) {
+					    library(libs.slf4jSimple) {
 					        transitive.set(false)
 					    }
 					}
@@ -280,8 +447,13 @@ class AttachePluginFunctionalTest {
 
 		Path descriptor = tempDir.resolve("build/generated/resources/attache/META-INF/attache/fixture/attache.xml");
 		String xml = Files.readString(descriptor);
-		assertTrue(libraryBlock(xml, "gson").contains("resolve-transitive-dependencies=\"true\""));
-		assertTrue(libraryBlock(xml, "commons-lang3").contains("resolve-transitive-dependencies=\"false\""));
+		// The descriptor lists what Gradle resolved: commons-text with commons-lang3, which it depends on, and slf4j-simple
+		// without slf4j-api, since that library is not transitive.
+		assertTrue(xml.contains("artifact-id=\"commons-text\" version=\"1.12.0\""));
+		assertTrue(xml.contains("artifact-id=\"commons-lang3\" version=\"3.14.0\""));
+		assertTrue(xml.contains("artifact-id=\"slf4j-simple\" version=\"2.0.16\""));
+		assertFalse(xml.contains("artifact-id=\"slf4j-api\""));
+		assertFalse(xml.contains("resolve-transitive-dependencies=\"true\""));
 	}
 
 	@Test
@@ -503,8 +675,8 @@ class AttachePluginFunctionalTest {
 				
 				    versionCatalogs {
 				        create("libs") {
-				            library("gson", "com.google.code.gson:gson:2.13.2")
-				            library("commonsLang", "org.apache.commons:commons-lang3:3.17.0")
+				            library("commonsText", "org.apache.commons:commons-text:1.12.0")
+				            library("slf4jSimple", "org.slf4j:slf4j-simple:2.0.16")
 				        }
 				    }
 				}
@@ -531,12 +703,12 @@ class AttachePluginFunctionalTest {
 				}
 				
 				dependencies {
-				    attache(libs.gson)
-				    attache(libs.commonsLang)
+				    attache(libs.commonsText)
+				    attache(libs.slf4jSimple)
 				}
 				
 				extensions.configure<AttacheExtension>("attache") {
-				    library(libs.commonsLang) {
+				    library(libs.slf4jSimple) {
 				        transitive.set(false)
 				    }
 				
@@ -558,8 +730,9 @@ class AttachePluginFunctionalTest {
 		assertTrue(xml.contains("<repository>https://repo.example.com/module</repository>"));
 		assertTrue(xml.contains("add-maven-central=\"false\""));
 		assertFalse(xml.contains("<repository>https://repo1.maven.org/maven2/</repository>"));
-		assertTrue(libraryBlock(xml, "gson").contains("resolve-transitive-dependencies=\"true\""));
-		assertTrue(libraryBlock(xml, "commons-lang3").contains("resolve-transitive-dependencies=\"false\""));
+		// The root's transitive default reaches commons-lang3 through commons-text; the module's override keeps slf4j-api out.
+		assertTrue(xml.contains("artifact-id=\"commons-lang3\" version=\"3.14.0\""));
+		assertFalse(xml.contains("artifact-id=\"slf4j-api\""));
 	}
 
 	private void writeFile(String relativePath, String content) throws Exception {

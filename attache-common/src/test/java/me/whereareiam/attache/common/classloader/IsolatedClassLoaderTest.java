@@ -251,7 +251,7 @@ class IsolatedClassLoaderTest {
 		}
 
 		@Override
-		protected void addToClasspath(@NotNull Path file) {
+		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 			loadedToClasspath = true;
 		}
 

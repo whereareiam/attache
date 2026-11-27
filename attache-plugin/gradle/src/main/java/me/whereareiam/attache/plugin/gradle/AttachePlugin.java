@@ -5,10 +5,13 @@ import me.whereareiam.attache.plugin.gradle.task.GenerateAttacheDescriptorTask;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
+import org.gradle.api.artifacts.Dependency;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Gradle plugin entry point for Attache descriptor generation.
@@ -59,13 +62,20 @@ public class AttachePlugin implements Plugin<Project> {
 						.toList()));
 			});
 			attacheManifest.extendsFrom(attacheGroup);
-			project.getPluginManager().withPlugin("java-base", unused ->
-					project.getConfigurations().named(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME, configuration -> configuration.extendsFrom(attacheGroup))
-			);
+			project.getPluginManager().withPlugin("java", unused -> {
+				project.getConfigurations().named(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME, configuration -> configuration.extendsFrom(attacheGroup));
+				project.getConfigurations().named(JavaPlugin.TEST_COMPILE_ONLY_CONFIGURATION_NAME, configuration -> configuration.extendsFrom(attacheGroup));
+				onTestRuntime(project, extension, attacheGroup);
+			});
 		});
 
-		project.getPluginManager().withPlugin("java-base", unused -> {
+		// The main source set's configurations and tasks exist once the java plugin has made them, whichever plugin a
+		// build applies first.
+		project.getPluginManager().withPlugin("java", unused -> {
 			project.getConfigurations().named(JavaPlugin.COMPILE_ONLY_CONFIGURATION_NAME, configuration -> configuration.extendsFrom(attache));
+			project.getConfigurations().named(JavaPlugin.TEST_COMPILE_ONLY_CONFIGURATION_NAME, configuration -> configuration.extendsFrom(attache));
+			onTestRuntime(project, extension, attache);
+			onTestRuntime(project, extension, attacheOnly);
 
 			var descriptorTask = project.getTasks().register(GENERATE_TASK, GenerateAttacheDescriptorTask.class, task -> {
 				task.getOutputDirectory().convention(project.getLayout().getBuildDirectory().dir("generated/resources/attache"));
@@ -82,6 +92,18 @@ public class AttachePlugin implements Plugin<Project> {
 
 		project.getPluginManager().withPlugin("java-library", unused ->
 				project.getConfigurations().named("compileOnlyApi", configuration -> configuration.extendsFrom(attacheApi))
+		);
+	}
+
+	/**
+	 * Puts a configuration's libraries on the test runtime class path, where tests run outside Attache
+	 * ({@link AttacheExtension#getLibrariesOnTestRuntime()}).
+	 */
+	private static void onTestRuntime(@NotNull Project project, @NotNull AttacheExtension extension, @NotNull Configuration libraries) {
+		project.getConfigurations().named(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME, configuration ->
+				configuration.getDependencies().addAllLater(extension.getLibrariesOnTestRuntime().map(onRuntime -> onRuntime
+						? libraries.getAllDependencies().stream().map(Dependency::copy).toList()
+						: List.<Dependency>of()))
 		);
 	}
 

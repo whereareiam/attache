@@ -98,6 +98,19 @@ dependencies {
 }
 ```
 
+`attache` and `attacheApi` libraries are compiled against (`attacheApi` also by the project's consumers); `attacheOnly`
+ones only load at runtime. None of them is packaged or put on the runtime class path, since Attache loads them. Tests
+compile against every declared library, grouped ones included, and run with them on their class path, since tests
+usually run outside Attache. A project whose tests run inside the application, which loads the libraries through
+Attache (NeoForge's unit tests in a loaded game), leaves them off the test runtime with
+`attache { librariesOnTestRuntime.set(false) }`.
+
+The descriptor lists what Gradle resolves for the declared libraries: every jar they bring, at the version Gradle chose
+with its conflict resolution, platforms and constraints, so the application loads what the build was tested with and
+never resolves them again. A library's `transitive` switch and `excludeTransitive` shape that resolution, and the jars a
+library brings take its repositories, relocations and isolation. When descriptors of one application list a library at
+several versions, the newest loads.
+
 Use the `attache {}` block only for Attache-specific metadata:
 
 ```kotlin

@@ -19,6 +19,9 @@ import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.collection.DependencyCollectionException;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.graph.DependencyFilter;
+import org.eclipse.aether.util.version.GenericVersionScheme;
+import org.eclipse.aether.version.InvalidVersionSpecificationException;
+import org.eclipse.aether.version.Version;
 import org.eclipse.aether.graph.DependencyNode;
 import org.eclipse.aether.graph.Exclusion;
 import org.eclipse.aether.repository.LocalRepository;
@@ -39,6 +42,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
@@ -263,6 +267,18 @@ public final class MavenDependencyResolver implements DependencyResolver {
 		} catch (NoSuchAlgorithmException failure) {
 			throw new IllegalStateException("SHA-256 is unavailable", failure);
 		}
+	}
+
+	@Override
+	public @NotNull Comparator<String> versionOrder() {
+		GenericVersionScheme scheme = new GenericVersionScheme();
+		return Comparator.<String, Version>comparing(version -> {
+			try {
+				return scheme.parseVersion(version);
+			} catch (InvalidVersionSpecificationException e) {
+				throw new IllegalArgumentException("Not a Maven version: " + version, e);
+			}
+		});
 	}
 
 	@Override

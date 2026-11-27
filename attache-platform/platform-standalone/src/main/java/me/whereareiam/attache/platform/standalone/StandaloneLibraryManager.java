@@ -6,6 +6,7 @@ import me.whereareiam.attache.common.classloader.SystemClassLoaderHelper;
 import me.whereareiam.attache.common.classloader.URLClassLoaderHelper;
 import me.whereareiam.attache.launcher.AttacheLauncher;
 import me.whereareiam.attache.type.VerbosityMode;
+import me.whereareiam.attache.model.LibraryRequest;
 import org.jetbrains.annotations.NotNull;
 
 import java.lang.reflect.Method;
@@ -98,7 +99,7 @@ public class StandaloneLibraryManager extends BaseLibraryManager {
 	}
 
 	@Override
-	protected void addToClasspath(@NotNull Path file) {
+	protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 		if (addPathMethod != null) {
 			try {
 				addPathMethod.invoke(targetLoader, file);

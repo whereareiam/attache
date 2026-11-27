@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Properties;
@@ -108,6 +109,11 @@ final class IsolatedDependencyResolver implements DependencyResolver {
 	 *
 	 * @throws UncheckedIOException when the class loader cannot be closed
 	 */
+	@Override
+	public @NotNull Comparator<String> versionOrder() {
+		return resolver.versionOrder();
+	}
+
 	@Override
 	public void close() {
 		try (classLoader) {

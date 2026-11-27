@@ -24,6 +24,17 @@ class MavenDependencyResolverTest {
 	@TempDir Path directory;
 
 	@Test
+	void ordersVersionsAsMavenDoes() {
+		try (var resolver = new MavenDependencyResolver(directory)) {
+			var order = resolver.versionOrder();
+			assertTrue(order.compare("4.17.0", "4.26.1") < 0);
+			assertTrue(order.compare("2.1.0", "3.0.0-local-d4fa575") < 0);
+			assertTrue(order.compare("1.0.0-rc.1", "1.0.0") < 0);
+			assertEquals(0, order.compare("1.0", "1.0.0"));
+		}
+	}
+
+	@Test
 	void resolvesRuntimeJarsWithoutDownloadingTheRootOrExcludedArtifacts() throws Exception {
 		try (Repository repository = new Repository(); var resolver = new MavenDependencyResolver(directory)) {
 			var request = LibraryRequest.builder().groupId("test").artifactId("root").version("1")

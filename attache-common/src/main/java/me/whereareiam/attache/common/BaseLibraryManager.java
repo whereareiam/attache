@@ -170,11 +170,12 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	}
 
 	/**
-	 * Adds a file to the classloader classpath.
+	 * Adds a library's file to the classloader classpath.
 	 *
-	 * @param file the file to add
+	 * @param library the library the file is, as it was resolved
+	 * @param file    the file to add
 	 */
-	protected abstract void addToClasspath(@NotNull Path file);
+	protected abstract void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file);
 
 	/**
 	 * Adds a file to the isolated class loader.
@@ -693,7 +694,8 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	 * @throws IllegalStateException if two libraries that resolve transitive dependencies are the same artifact
 	 */
 	@NotNull
-	protected List<LibraryRequest> resolveDependencyGraph(@NotNull List<LibraryRequest> libraries) {
+	protected List<LibraryRequest> resolveDependencyGraph(@NotNull List<LibraryRequest> requested) {
+		List<LibraryRequest> libraries = newestOfEachArtifact(requested);
 		List<LibraryRequest> roots = libraries.stream()
 				.filter(LibraryRequest::isResolveTransitiveDependencies)
 				.map(LibraryHelper::normalize)
@@ -760,6 +762,37 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 				.build();
 	}
 
+	/**
+	 * Keeps one version of every artifact: where descriptors list one artifact at several versions, as two parts of an
+	 * application that resolved it apart may, the newest is loaded, in the repositories' version order.
+	 */
+	@NotNull
+	private List<LibraryRequest> newestOfEachArtifact(@NotNull List<LibraryRequest> libraries) {
+		Map<String, Set<String>> versions = new LinkedHashMap<>();
+		for (LibraryRequest library : libraries) {
+			versions.computeIfAbsent(artifactKeyOf(library), unused -> new LinkedHashSet<>()).add(LibraryHelper.replaceWithDots(library.getVersion()));
+		}
+		if (versions.values().stream().allMatch(found -> found.size() == 1)) return libraries;
+
+		Comparator<String> order = dependencyResolver().versionOrder();
+		Map<String, String> newest = new LinkedHashMap<>();
+		versions.forEach((artifact, found) -> {
+			String chosen = found.stream().max(order).orElseThrow();
+			newest.put(artifact, chosen);
+			if (found.size() > 1) logger.info("Loading " + artifact + " at " + chosen + ", the newest of " + String.join(", ", found));
+		});
+
+		return libraries.stream()
+				.filter(library -> newest.get(artifactKeyOf(library)).equals(LibraryHelper.replaceWithDots(library.getVersion())))
+				.toList();
+	}
+
+	@NotNull
+	private static String artifactKeyOf(@NotNull LibraryRequest library) {
+		return artifactKey(LibraryHelper.replaceWithDots(library.getGroupId()), LibraryHelper.replaceWithDots(library.getArtifactId()),
+				library.getClassifier());
+	}
+
 	@NotNull
 	private static String artifactKey(@NotNull String groupId, @NotNull String artifactId, @Nullable String classifier) {
 		return groupId + ':' + artifactId + ':' + (classifier == null ? "" : classifier);
@@ -779,7 +812,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		if (request.isIsolated()) {
 			addToIsolatedClasspath(request, file);
 		} else {
-			addToClasspath(file);
+			addToClasspath(request, file);
 		}
 	}
 

@@ -237,6 +237,6 @@ class LibraryTransformerTest {
 			}, directory, "libraries");
 		}
 
-		@Override protected void addToClasspath(@NotNull Path path) { }
+		@Override protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path path) { }
 	}
 }
