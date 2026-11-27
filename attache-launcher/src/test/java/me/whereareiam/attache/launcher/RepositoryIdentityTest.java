@@ -125,7 +125,7 @@ class RepositoryIdentityTest {
 			}, directory, "libraries", new AttacheLauncher());
 		}
 
-		@Override protected void addToClasspath(@NotNull Path file) { }
+		@Override protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) { }
 
 	}
 

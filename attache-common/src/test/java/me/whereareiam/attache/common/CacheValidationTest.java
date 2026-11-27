@@ -100,7 +100,7 @@ class CacheValidationTest {
 			}, directory, "libraries");
 			this.target = target;
 		}
-		@Override protected void addToClasspath(@NotNull Path path) { }
+		@Override protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path path) { }
 		@Override protected @NotNull ClassLoader getDescriptorClassLoader() { return target; }
 	}
 }

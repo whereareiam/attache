@@ -6,6 +6,7 @@ import me.whereareiam.attache.common.classloader.URLClassLoaderHelper;
 import me.whereareiam.attache.common.logging.adapter.JDKLoggingHelper;
 import me.whereareiam.attache.launcher.AttacheLauncher;
 import me.whereareiam.attache.type.VerbosityMode;
+import me.whereareiam.attache.model.LibraryRequest;
 import org.bukkit.plugin.Plugin;
 import org.jetbrains.annotations.NotNull;
 
@@ -110,7 +111,7 @@ public class PaperLibraryManager extends BaseLibraryManager {
 	 * @param file the file to add
 	 */
 	@Override
-	protected void addToClasspath(@NotNull Path file) {
+	protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 		classLoaderHelper.addToClasspath(file);
 	}
 

@@ -194,7 +194,7 @@ class DownloadTest {
 		}
 
 		@Override
-		protected void addToClasspath(@NotNull Path file) {
+		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 			// No-op for testing
 		}
 	}

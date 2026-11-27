@@ -3,6 +3,7 @@ package me.whereareiam.attache.common;
 import com.sun.net.httpserver.HttpServer;
 import me.whereareiam.attache.LoggingHelper;
 import me.whereareiam.attache.type.Level;
+import me.whereareiam.attache.model.LibraryRequest;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -169,7 +170,7 @@ class DownloadLibraryBytesLoggingTest {
 		}
 
 		@Override
-		protected void addToClasspath(@NotNull Path file) {
+		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 		}
 
 		private byte[] invokeDownloadLibraryBytes(@NotNull String url) {

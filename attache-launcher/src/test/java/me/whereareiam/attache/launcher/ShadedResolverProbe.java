@@ -20,7 +20,7 @@ public final class ShadedResolverProbe {
 			@Override public void log(@NotNull Level level, @NotNull String message) { }
 			@Override public void log(@NotNull Level level, @NotNull String message, @NotNull Throwable failure) { }
 		}, directory, "libraries", new AttacheLauncher()) {
-			@Override protected void addToClasspath(@NotNull Path file) { loaded.add(file.getFileName().toString()); }
+			@Override protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) { loaded.add(file.getFileName().toString()); }
 		}) {
 			manager.addMavenLocal();
 			manager.addMavenCentral();
