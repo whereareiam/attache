@@ -104,16 +104,16 @@ final class IsolatedDependencyResolver implements DependencyResolver {
 		return resolver.resolve(libraries, repositories);
 	}
 
-	/**
-	 * Releases the resolver's transports before closing its isolated class loader.
-	 *
-	 * @throws UncheckedIOException when the class loader cannot be closed
-	 */
 	@Override
 	public @NotNull Comparator<String> versionOrder() {
 		return resolver.versionOrder();
 	}
 
+	/**
+	 * Releases the resolver's transports before closing its isolated class loader.
+	 *
+	 * @throws UncheckedIOException when the class loader cannot be closed
+	 */
 	@Override
 	public void close() {
 		try (classLoader) {

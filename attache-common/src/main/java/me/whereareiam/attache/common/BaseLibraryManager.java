@@ -689,7 +689,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	 * artifact loads in one version. A dependency loads once for every distinct way the libraries that need it
 	 * load, with their relocations and class loader, as it would for each library on its own.
 	 *
-	 * @param libraries the libraries to load together
+	 * @param requested the libraries to load together; of one artifact listed at several versions, the newest loads
 	 * @return the requests that load the libraries and their dependencies, none of them resolving further
 	 * @throws IllegalStateException if two libraries that resolve transitive dependencies are the same artifact
 	 */
