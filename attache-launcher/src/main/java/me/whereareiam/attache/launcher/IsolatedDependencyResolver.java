@@ -115,11 +115,6 @@ final class IsolatedDependencyResolver implements DependencyResolver {
 	 * @throws UncheckedIOException when the class loader cannot be closed
 	 */
 	@Override
-	public @NotNull Comparator<String> versionOrder() {
-		return resolver.versionOrder();
-	}
-
-	@Override
 	public void close() {
 		try (classLoader) {
 			resolver.close();
