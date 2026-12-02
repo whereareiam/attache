@@ -54,15 +54,15 @@ public interface DependencyResolver extends AutoCloseable {
 	}
 
 	/**
-	 * Releases transports and other resolver-owned resources. Further resolution is rejected.
-	 */
-	/**
 	 * Orders versions as the repositories' format does, oldest first: Maven's version order.
 	 *
 	 * @return the order of versions
 	 */
 	@NotNull Comparator<String> versionOrder();
 
+	/**
+	 * Releases transports and other resolver-owned resources. Further resolution is rejected.
+	 */
 	@Override
 	void close();
 }
