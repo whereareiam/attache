@@ -1,5 +1,7 @@
 package me.whereareiam.attache.platform.neoforge;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -18,11 +20,9 @@ import java.util.zip.ZipFile;
  * Where the mods' Attache descriptors lie when NeoForge looks for mods: the jars in the mods folder, and in a
  * development run the class path's folders and jars, which hold the mods' own classes and resources.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class DescriptorSources {
 	private static final String ROOT = "META-INF/attache";
-
-	private DescriptorSources() {
-	}
 
 	/** Every jar of the mods folder and every class path entry that holds descriptors. */
 	@NotNull
@@ -30,7 +30,11 @@ final class DescriptorSources {
 		List<URL> sources = new ArrayList<>();
 		if (Files.isDirectory(modsFolder)) {
 			try (Stream<Path> files = Files.list(modsFolder)) {
-				files.filter(file -> file.toString().endsWith(".jar")).sorted().filter(DescriptorSources::declares).map(DescriptorSources::url).forEach(sources::add);
+				files.filter(file -> file.toString().endsWith(".jar"))
+						.sorted()
+						.filter(DescriptorSources::declares)
+						.map(DescriptorSources::url)
+						.forEach(sources::add);
 			} catch (IOException e) {
 				throw new UncheckedIOException("Failed to list " + modsFolder, e);
 			}

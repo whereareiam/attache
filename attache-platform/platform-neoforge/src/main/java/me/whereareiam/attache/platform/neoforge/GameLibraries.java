@@ -3,11 +3,13 @@ package me.whereareiam.attache.platform.neoforge;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -87,6 +89,8 @@ final class GameLibraries {
 		}
 
 		String classPath = System.getProperty("legacyClassPath", "");
-		return classPath.isBlank() ? List.of() : java.util.Arrays.stream(classPath.split(java.io.File.pathSeparator)).map(Path::of).toList();
+		if (classPath.isBlank()) return List.of();
+
+		return Arrays.stream(classPath.split(File.pathSeparator)).map(Path::of).toList();
 	}
 }

@@ -5,14 +5,14 @@ import me.whereareiam.attache.common.BaseLibraryManager;
 import me.whereareiam.attache.common.util.LibraryHelper;
 import me.whereareiam.attache.launcher.AttacheLauncher;
 import me.whereareiam.attache.model.LibraryRequest;
+import me.whereareiam.attache.platform.neoforge.model.CarriedLibrary;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-
-import static java.util.Objects.requireNonNull;
+import java.util.Objects;
 
 /**
  * Resolves the libraries every mod declares before the game's module layers exist. A finished jar is not added to a
@@ -29,17 +29,17 @@ final class NeoForgeLibraryManager extends BaseLibraryManager {
 			@NotNull GameLibraries gameLibraries
 	) {
 		super(loggingHelper, dataDirectory, "libraries", new AttacheLauncher());
-		this.gameLibraries = requireNonNull(gameLibraries, "gameLibraries");
+		this.gameLibraries = Objects.requireNonNull(gameLibraries, "gameLibraries");
 	}
 
 	@Override
 	protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
-		CarriedLibrary carried = new CarriedLibrary(
-				LibraryHelper.replaceWithDots(library.getGroupId()),
-				LibraryHelper.replaceWithDots(library.getArtifactId()),
-				LibraryHelper.replaceWithDots(library.getVersion()),
-				file
-		);
+		CarriedLibrary carried = CarriedLibrary.builder()
+				.group(LibraryHelper.replaceWithDots(library.getGroupId()))
+				.artifact(LibraryHelper.replaceWithDots(library.getArtifactId()))
+				.version(LibraryHelper.replaceWithDots(library.getVersion()))
+				.jar(file)
+				.build();
 		synchronized (located) {
 			located.add(carried);
 		}
