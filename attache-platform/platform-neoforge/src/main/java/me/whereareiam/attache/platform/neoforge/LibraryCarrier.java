@@ -1,5 +1,8 @@
 package me.whereareiam.attache.platform.neoforge;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import me.whereareiam.attache.platform.neoforge.model.CarriedLibrary;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
@@ -17,15 +20,13 @@ import java.util.stream.Stream;
  * game library and whose {@code META-INF/jarjar} holds the libraries, linked to their downloaded jars, and their
  * {@code metadata.json}. Each library asks for its version or newer.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class LibraryCarrier {
 	private static final String MANIFEST = """
 			Manifest-Version: 1.0
 			FMLModType: GAMELIBRARY
 			Automatic-Module-Name: me.whereareiam.attache.libraries
 			""";
-
-	private LibraryCarrier() {
-	}
 
 	/** Writes the carrier of the libraries to the folder, replacing what it held, and returns the folder. */
 	@NotNull
@@ -34,7 +35,7 @@ final class LibraryCarrier {
 			clear(folder);
 			Path jarjar = Files.createDirectories(folder.resolve("META-INF/jarjar"));
 			Files.writeString(folder.resolve("META-INF/MANIFEST.MF"), MANIFEST);
-			for (CarriedLibrary library : libraries) Files.createLink(jarjar.resolve(library.carriedName()), library.jar());
+			for (CarriedLibrary library : libraries) Files.createLink(jarjar.resolve(library.carriedName()), library.getJar());
 			Files.writeString(jarjar.resolve("metadata.json"), metadata(libraries));
 			return folder;
 		} catch (IOException e) {
@@ -49,9 +50,12 @@ final class LibraryCarrier {
 
 	@NotNull
 	private static String entry(@NotNull CarriedLibrary library) {
-		return "{\"identifier\": {\"group\": " + quote(library.group()) + ", \"artifact\": " + quote(library.artifact()) + "}, "
-				+ "\"version\": {\"range\": " + quote('[' + library.version() + ",)") + ", \"artifactVersion\": " + quote(library.version()) + "}, "
-				+ "\"path\": " + quote("META-INF/jarjar/" + library.carriedName()) + ", \"isObfuscated\": false}";
+		String identifier = "{\"group\": " + quote(library.getGroup()) + ", \"artifact\": " + quote(library.getArtifact()) + "}";
+		String version = "{\"range\": " + quote('[' + library.getVersion() + ",)")
+				+ ", \"artifactVersion\": " + quote(library.getVersion()) + "}";
+		String path = quote("META-INF/jarjar/" + library.carriedName());
+
+		return "{\"identifier\": " + identifier + ", \"version\": " + version + ", \"path\": " + path + ", \"isObfuscated\": false}";
 	}
 
 	@NotNull
@@ -66,4 +70,5 @@ final class LibraryCarrier {
 			for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
 		}
 	}
+
 }

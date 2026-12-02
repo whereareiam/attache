@@ -1,5 +1,6 @@
 package me.whereareiam.attache.platform.neoforge;
 
+import me.whereareiam.attache.platform.neoforge.model.CarriedLibrary;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -17,7 +18,12 @@ class LibraryCarrierTest {
 	@Test
 	void nestsEveryLibraryAsAModNestsItsOwn() throws Exception {
 		Path jar = Files.writeString(directory.resolve("guice-7.0.0.jar"), "jar");
-		CarriedLibrary guice = new CarriedLibrary("com.google.inject", "guice", "7.0.0", jar);
+		CarriedLibrary guice = CarriedLibrary.builder()
+				.group("com.google.inject")
+				.artifact("guice")
+				.version("7.0.0")
+				.jar(jar)
+				.build();
 
 		Path carrier = LibraryCarrier.write(directory.resolve("carrier"), List.of(guice));
 
@@ -33,7 +39,13 @@ class LibraryCarrierTest {
 	@Test
 	void replacesWhatItCarriedBefore() throws Exception {
 		Path old = Files.writeString(directory.resolve("old-1.jar"), "jar");
-		Path carrier = LibraryCarrier.write(directory.resolve("carrier"), List.of(new CarriedLibrary("test", "old", "1", old)));
+		CarriedLibrary library = CarriedLibrary.builder()
+				.group("test")
+				.artifact("old")
+				.version("1")
+				.jar(old)
+				.build();
+		Path carrier = LibraryCarrier.write(directory.resolve("carrier"), List.of(library));
 
 		LibraryCarrier.write(carrier, List.of());
 
