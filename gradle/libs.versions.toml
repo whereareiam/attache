@@ -22,7 +22,7 @@ securejarhandler = "3.0.8"
 
 # platforms apis -> spring
 spring-boot = "4.0.1"
-slf4j = "2.0.16"
+slf4j = "2.0.20"
 assertj = "3.27.6"
 
 [libraries]
