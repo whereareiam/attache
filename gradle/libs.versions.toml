@@ -21,7 +21,7 @@ modlauncher = "11.0.5"
 securejarhandler = "3.0.8"
 
 # platforms apis -> spring
-spring-boot = "4.0.1"
+spring-boot = "4.1.1"
 slf4j = "2.0.16"
 assertj = "3.27.6"
 
