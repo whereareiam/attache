@@ -33,7 +33,7 @@ Portal publication.
 
 Build each change in its own `feature/...` branch and merge it into `dev` through a pull request.
 Publishing a release draft tags `dev`, publishes the Maven artifacts and the Gradle plugin, and attaches the jars.
-A development build is started by hand on any branch and publishes the next release with its commit (`3.0.0-dev.a92e014`, devops'
+A development build is started by hand on any branch and publishes the next release with the commits since the last one and its commit (`3.0.0-dev.17+a92e014`, devops'
 `release/version/resolve`): to
 Maven, and as a GitHub pre-release of that name with the jars and the changes since the previous pre-release (the
 release categories of `.github/release-drafter.yml` under a development heading). Its steps come from
