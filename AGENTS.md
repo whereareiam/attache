@@ -6,17 +6,22 @@ standalone Java applications, and ships a Gradle plugin that generates the descr
 ## Modules
 
 - `attache-api`: public API: library and repository models, descriptors, resolution contracts.
-- `attache-common`: shared runtime: library loading, class loaders, relocation, descriptor reading, logging.
+- `attache-common`: shared runtime: library loading, class loaders, relocation, descriptor reading, logging, and
+  the nested jar a platform's launcher loads (`NestedJar`).
 - `attache-resolver`: the isolated Maven resolver, shaded with Maven Resolver into one jar (`bundle`).
 - `attache-launcher`: downloads and starts the resolver and initializes Attache.
 - `attache-platform/platform-*`: `bukkit`, `paper`, `bungeecord`, `velocity`, `standalone`, `spring` and
   `neoforge`; each is published as `me.whereareiam:attache-<platform>`. `neoforge` is no library a mod bundles but the
   jar a server installs: NeoForge's locator (`AttacheLocator`), with the Attache runtime inside it (`bundle`), on Java
   21. It hands every mod's declared libraries to NeoForge's jar-in-jar selection, nested in one game library
-  (`LibraryCarrier`), leaving out what the game ships (`GameLibraries`).
+  (`LibraryCarrier`), leaving out what the game ships (`GameLibraries`). `bukkit` also holds
+  the launcher of nested plugins (`NestedBukkitPlugin`), which starts a plugin's classes nested in its jar.
+- `attache-transformer/transformer-*`: library transformers a plugin ships when it needs them; each is published as
+  `me.whereareiam:attache-<transformer>`. `downgrade` downgrades jars for an older Java with JvmDowngrader, which it
+  runs in a class loader of its own above the JDK and calls through `Downgrader`, a service of that loader.
 - `attache-plugin/gradle`: the Gradle plugin `me.whereareiam.attache`, published as
   `me.whereareiam:attache-gradle-plugin` with its plugin marker.
-- `build-logic/`: conventions: `library`, `bundle`, `platform`, `gradle-plugin`, `publication`, `toolchain`
+- `build-logic/`: conventions: `library`, `bundle`, `platform`, `transformer`, `gradle-plugin`, `publication`, `toolchain`
   (Java 17 bytecode), `testing`.
 
 The version comes from the `VERSION` environment variable and is `dev` without it. Every module is published to

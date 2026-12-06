@@ -19,6 +19,7 @@ Attache allows you to download, cache, relocate, and load dependencies at runtim
 - **Repository Management**: Support for Maven Central, Maven Local, custom repositories, and more
 - **Isolated Class Loading**: Load libraries in isolated class loaders when needed
 - **Checksum Verification**: Verify downloaded libraries with SHA-256 checksums
+- **Older Javas**: Downgrade libraries, and a plugin's own nested classes, for the Java running
 
 ## Installation
 
@@ -465,6 +466,75 @@ libraryManager.loadDescriptors();
   its own libraries through the same manager leaves them out in `appliesTo`.
 - `loadLibrary(library, file)` loads the given file as it is.
 - `getLibraryTransformers()` lists the registered transformers in order, so another manager can register the same ones.
+
+#### Downgrading for an Older Java
+
+`attache-downgrade` is the transformer that rewrites a library built for a newer Java than the one running, with
+[JvmDowngrader](https://github.com/unimined/JvmDowngrader), so a plugin built for Java 21 also runs on a server on
+Java 11. A library the running Java loads passes unchanged.
+
+```kotlin
+dependencies {
+    implementation("me.whereareiam:attache-downgrade:<version>") // shaded into the plugin, with JvmDowngrader
+}
+```
+
+```java
+libraryManager.registerLibraryTransformer(new DowngradeTransformer(libraryManager));
+libraryManager.loadDescriptors();
+```
+
+- It downloads JvmDowngrader's Java API stand-ins from Maven Central once a library needs them, relocated like the
+  plugin's ASM when the plugin relocates it.
+- A downgraded library carries the stand-ins it calls under a package of its own, beside the transformer.
+- JvmDowngrader runs in a class loader of its own, found through `META-INF/services`: a plugin that relocates Attache
+  merges its service files when it shades it, such as with Shadow's `mergeServiceFiles()`, so their names follow.
+
+#### Nested Plugins
+
+A plugin downgraded when it is built names newer Java types as an older Java has them, such as `Map` for
+`SequencedMap`, while its libraries keep them where the running Java loads them as they are; a call between them then
+fails. A nested plugin avoids it: its classes stay as built inside its jar, and a launcher of Attache, built for the
+oldest Java, loads them through the same transformers as their libraries, so both are downgraded together or not at
+all.
+
+On Bukkit, the plugin names `me.whereareiam.attache.platform.bukkit.nested.NestedBukkitPlugin` as its main class, and
+its nested classes name the class that starts it as a service of `BukkitEntry`, in
+`META-INF/services/me.whereareiam.attache.platform.bukkit.nested.BukkitEntry`. It is the platform whose servers span Javas from 11 on; Paper's plugin class
+loader reads classes only from the plugin's own jar, and a Paper or Velocity plugin is built for the Java its oldest
+server runs instead.
+
+```kotlin
+attache {
+    launch {
+        downgrade.set(true)         // needs attache-downgrade in the jar
+        libraries.set(".libraries") // the libraries' folder; lib by default
+    }
+}
+```
+
+```java
+// Named in META-INF/services/me.whereareiam.attache.platform.bukkit.nested.BukkitEntry of the nested jar.
+public final class MyPlugin implements BukkitEntry {
+	@Override
+	public void load(@NotNull JavaPlugin plugin, @NotNull BukkitLibraryManager libraries) {
+		libraries.addMavenCentral();
+		libraries.loadDescriptors();
+	}
+
+	@Override
+	public void enable() {
+	}
+}
+```
+
+- The build nests the jar with the plugin's classes at `META-INF/attache/plugin.jar` of the jar the server loads,
+  which holds the launcher, Attache and, to downgrade, `attache-downgrade`; `launch` writes the settings into the
+  manifest of the project's jars.
+- A plugin that relocates Attache merges its service files, such as with Shadow's `mergeServiceFiles()`, so the
+  entry's service file is named after the relocated `BukkitEntry`.
+- The nested classes join the plugin's own class loader, so other plugins see them as before; the copy in the
+  libraries' folder is replaced whenever the nested jar changes.
 
 ## Credits
 

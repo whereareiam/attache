@@ -3,6 +3,7 @@
 # general
 lombok = "1.18.42"
 jar-relocator = "1.9"
+jvmdowngrader = "2.0.1"
 maven-resolver = "1.9.18"
 resolver-slf4j = "1.7.36"
 shadow = "9.3.0"
@@ -37,6 +38,8 @@ resolver-slf4j-nop = { group = "org.slf4j", name = "slf4j-nop", version.ref = "r
 # general
 lombok = { group = "org.projectlombok", name = "lombok", version.ref = "lombok" }
 jar-relocator = { group = "me.lucko", name = "jar-relocator", version.ref = "jar-relocator" }
+jvmdowngrader = { group = "xyz.wagyourtail.jvmdowngrader", name = "jvmdowngrader", version.ref = "jvmdowngrader" }
+jvmdowngrader-java-api = { group = "xyz.wagyourtail.jvmdowngrader", name = "jvmdowngrader-java-api", version.ref = "jvmdowngrader" }
 jetbrains-annotations = { group = "org.jetbrains", name = "annotations", version.ref = "jetbrains-annotations" }
 
 # junit

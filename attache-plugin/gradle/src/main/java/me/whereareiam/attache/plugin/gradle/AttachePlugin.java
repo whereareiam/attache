@@ -1,17 +1,23 @@
 package me.whereareiam.attache.plugin.gradle;
 
+import me.whereareiam.attache.NestedPlugin;
 import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension;
+import me.whereareiam.attache.plugin.gradle.extension.AttacheLaunch;
 import me.whereareiam.attache.plugin.gradle.task.GenerateAttacheDescriptorTask;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.Dependency;
 import org.gradle.api.plugins.JavaPlugin;
+import org.gradle.api.provider.Provider;
 import org.gradle.api.tasks.SourceSetContainer;
+import org.gradle.jvm.tasks.Jar;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Gradle plugin entry point for Attache descriptor generation.
@@ -90,9 +96,31 @@ public class AttachePlugin implements Plugin<Project> {
 			project.getTasks().named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, task -> task.dependsOn(descriptorTask));
 		});
 
+		launchAttributes(project, extension.getLaunch());
+
 		project.getPluginManager().withPlugin("java-library", unused ->
 				project.getConfigurations().named("compileOnlyApi", configuration -> configuration.extendsFrom(attacheApi))
 		);
+	}
+
+	/**
+	 * Writes how the plugin starts into the manifest of the project's jars, for what {@code launch} sets
+	 * ({@link NestedPlugin}).
+	 */
+	private static void launchAttributes(Project project, AttacheLaunch launch) {
+		Provider<Boolean> downgrade = launch.getDowngrade();
+		Provider<String> libraries = launch.getLibraries();
+
+		project.getTasks().withType(Jar.class).configureEach(jar -> {
+			jar.getInputs().property("attacheLaunchDowngrade", downgrade);
+			jar.getInputs().property("attacheLaunchLibraries", libraries.orElse("")).optional(true);
+			jar.doFirst("attacheLaunch", task -> {
+				Map<String, Object> attributes = new LinkedHashMap<>();
+				if (downgrade.get()) attributes.put(NestedPlugin.DOWNGRADE, "true");
+				if (libraries.isPresent()) attributes.put(NestedPlugin.LIBRARIES, libraries.get());
+				((Jar) task).getManifest().attributes(attributes);
+			});
+		});
 	}
 
 	/**
