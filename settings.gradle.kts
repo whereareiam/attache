@@ -34,6 +34,7 @@ dependencyResolutionManagement {
 
 include(":attache-api")
 include(":attache-common")
+include(":attache-transformer:transformer-downgrade")
 include(":attache-launcher")
 include(":attache-resolver")
 include(":attache-plugin:gradle")

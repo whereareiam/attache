@@ -5,10 +5,7 @@ import me.whereareiam.attache.type.ResolutionMode;
 import me.whereareiam.attache.type.VerbosityMode;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.IOException;
-import java.net.URISyntaxException;
 import java.nio.file.Path;
-import java.security.NoSuchAlgorithmException;
 import java.net.URL;
 import java.util.Collection;
 import java.util.List;
@@ -30,7 +27,7 @@ import java.util.List;
  *
  */
 @SuppressWarnings("unused")
-public interface LibraryManager {
+public interface LibraryManager extends LibraryDownloader {
 	/**
 	 * Registers a library adapter for the given model class.
 	 *
@@ -168,21 +165,6 @@ public interface LibraryManager {
 	 */
 	@NotNull
 	Collection<String> getRepositories();
-
-	/**
-	 * Downloads a library jar and caches it in the save directory if it doesn't already exist.
-	 * <p>
-	 * The returned jar has the library's relocations applied and has passed through the registered
-	 * {@link LibraryTransformer}s.
-	 *
-	 * @param library the library model to download
-	 * @return the path to the downloaded library jar
-	 * @throws IOException              if an I/O error occurs
-	 * @throws URISyntaxException       if the download URL is malformed
-	 * @throws NoSuchAlgorithmException if SHA-256 algorithm is not available
-	 */
-	@NotNull
-	<T> Path downloadLibrary(@NotNull T library) throws IOException, URISyntaxException, NoSuchAlgorithmException;
 
 	/**
 	 * Loads a library jar into the plugin's classpath.
