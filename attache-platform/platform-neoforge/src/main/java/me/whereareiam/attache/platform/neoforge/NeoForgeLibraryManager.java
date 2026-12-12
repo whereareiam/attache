@@ -15,9 +15,9 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Resolves the libraries every mod declares before the game's module layers exist. A finished jar is not added to a
- * class loader, which NeoForge closes once its layers are built, but kept, with what library it is, for the locator to
- * hand to NeoForge. A library the game itself ships is left out, at any version (see {@link GameLibraries}).
+ * Resolves the libraries every mod declares while NeoForge still looks for mods. A finished jar is not added to a
+ * class loader, since NeoForge fixes the classes the game can load once it has found every mod, but kept, with what
+ * library it is, for the locator to hand to NeoForge. A library the game itself ships is left out, at any version (see {@link GameLibraries}).
  */
 final class NeoForgeLibraryManager extends BaseLibraryManager {
 	private final GameLibraries gameLibraries;

@@ -10,12 +10,14 @@ standalone Java applications, and ships a Gradle plugin that generates the descr
   the plugin's own jar a platform's bootstrap loads (`PluginJar`).
 - `attache-resolver`: the isolated Maven resolver, shaded with Maven Resolver into one jar (`bundle`).
 - `attache-launcher`: downloads and starts the resolver and initializes Attache.
-- `attache-platform/platform-*`: `bukkit`, `paper`, `bungeecord`, `velocity`, `standalone`, `spring` and
-  `neoforge`; each is published as `me.whereareiam:attache-<platform>`. `neoforge` is no library a mod bundles but the
-  jar a server installs: NeoForge's locator (`AttacheLocator`), with the Attache runtime inside it (`bundle`), on Java
-  21. It hands every mod's declared libraries to NeoForge's jar-in-jar selection, nested in one game library
-  (`LibraryCarrier`), leaving out what the game ships (`GameLibraries`). `bukkit` also holds
-  `BukkitBootstrap`, the plugin a server loads to have Attache load the plugin's own jar, and its contract `BukkitPlugin`.
+- `attache-platform/platform-*`: `bukkit`, `paper`, `bungeecord`, `velocity`, `standalone`, `spring` and `neoforge`;
+  each is published as `me.whereareiam:attache-<platform>`. `neoforge` is no library a mod bundles but the jar a
+  server installs: NeoForge's locator (`AttacheLocator`), with the Attache runtime inside it (`bundle`), on Java 21.
+  One jar serves Minecraft 1.21.1 (FML 4 on ModLauncher) and every later NeoForge (FML 10 and on): it is compiled
+  against FML 4 and uses only what later loaders keep, never ModLauncher. It hands every mod's declared libraries to
+  NeoForge's jar-in-jar selection, nested in one game library (`LibraryCarrier`), leaving out what the game ships
+  (`GameLibraries`). `bukkit` also holds `BukkitBootstrap`, the plugin a server loads to have Attache load the
+  plugin's own jar, and its contract `BukkitPlugin`.
 - `attache-transformer/transformer-*`: library transformers a plugin ships when it needs them; each is published as
   `me.whereareiam:attache-<transformer>`. `downgrade` downgrades jars for an older Java with JvmDowngrader, which it
   runs in a class loader of its own above the JDK and calls through `Downgrader`, a service of that loader. A

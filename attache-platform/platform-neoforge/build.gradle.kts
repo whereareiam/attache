@@ -12,7 +12,7 @@ extensions.configure<ArchitectureExtension>("architecture") {
     kind = assembly
 }
 
-// NeoForge 21 runs on Java 21, and its loader's API is compiled for it.
+// NeoForge 21 runs on Java 21, and its loader's API is compiled for it; later NeoForge runs on Java 25.
 java {
     sourceCompatibility = JavaVersion.VERSION_21
     targetCompatibility = JavaVersion.VERSION_21
@@ -27,9 +27,8 @@ dependencies {
     implementation(projects.attacheApi)
     implementation(projects.attacheLauncher)
 
+    // Compiled against the oldest loader it runs on, using only what every later loader keeps.
     compileOnly(libs.fancymodloader) { isTransitive = false }
-    compileOnly(libs.modlauncher) { isTransitive = false }
-    compileOnly(libs.securejarhandler) { isTransitive = false }
     compileOnly(libs.slf4j.api)
 }
 
