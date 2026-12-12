@@ -273,6 +273,91 @@ class AttachePluginFunctionalTest {
 	}
 
 	@Test
+	void runsTheTestsWithTheLibrariesTheProjectsTheyDependOnDeclare() throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+				include(":core", ":middle", ":app", ":inside")
+
+				dependencyResolutionManagement {
+				    repositories {
+				        mavenCentral()
+				    }
+				}
+				""");
+		writeFile("build.gradle.kts", "");
+		// core declares its libraries; middle, which depends on core, applies no Attache.
+		writeFile("core/build.gradle.kts", """
+				plugins {
+				    `java-library`
+				    id("me.whereareiam.attache")
+				}
+
+				dependencies {
+				    attacheApi("com.google.code.gson:gson:2.13.2")
+				    attacheOnly("org.slf4j:slf4j-api:2.0.17")
+				}
+				""");
+		writeFile("middle/build.gradle.kts", """
+				plugins {
+				    `java-library`
+				}
+
+				dependencies {
+				    implementation(project(":core"))
+				}
+				""");
+		writeFile("app/build.gradle.kts", """
+				plugins {
+				    java
+				    id("me.whereareiam.attache")
+				}
+
+				dependencies {
+				    testImplementation(project(":middle"))
+				}
+
+				tasks.register("verifyTestScopes") {
+				    doLast {
+				        val runtime = configurations.testRuntimeClasspath.get().allDependencies.map { it.name }
+				        check("gson" in runtime) { "gson missing from ${'$'}runtime" }
+				        check("slf4j-api" in runtime) { "slf4j-api missing from ${'$'}runtime" }
+				        check("gson" !in configurations.runtimeClasspath.get().allDependencies.map { it.name })
+				    }
+				}
+				""");
+		// Tests that run inside the application take none of them.
+		writeFile("inside/build.gradle.kts", """
+				plugins {
+				    java
+				    id("me.whereareiam.attache")
+				}
+
+				dependencies {
+				    implementation(project(":core"))
+				}
+
+				attache {
+				    librariesOnTestRuntime.set(false)
+				}
+
+				tasks.register("verifyTestScopes") {
+				    doLast {
+				        check("gson" !in configurations.testRuntimeClasspath.get().allDependencies.map { it.name })
+				    }
+				}
+				""");
+
+		BuildResult result = GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withPluginClasspath()
+				.withArguments(":app:verifyTestScopes", ":inside:verifyTestScopes")
+				.build();
+
+		assertEquals(SUCCESS, result.task(":app:verifyTestScopes").getOutcome());
+		assertEquals(SUCCESS, result.task(":inside:verifyTestScopes").getOutcome());
+	}
+
+	@Test
 	void writesGroupedLibrariesWithTheirGroup() throws Exception {
 		writeFile("settings.gradle.kts", """
 				rootProject.name = "fixture"
