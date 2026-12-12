@@ -14,7 +14,7 @@ junit = "6.0.0"
 # platforms apis
 bungee = "26.1-R0.1-SNAPSHOT"
 bukkit = "26.1.2-R0.1-SNAPSHOT"
-paper = "26.1.2.build.63-stable"
+paper = "26.3.build.193-stable"
 velocity = "3.4.0-SNAPSHOT"
 # NeoForge 21.1 (Minecraft 1.21.1): its mod loader and what the loader's locator API is made of
 fancymodloader = "4.0.45"
