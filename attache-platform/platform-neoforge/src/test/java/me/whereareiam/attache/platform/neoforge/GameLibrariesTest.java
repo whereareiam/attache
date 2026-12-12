@@ -2,9 +2,12 @@ package me.whereareiam.attache.platform.neoforge;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Properties;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,5 +33,22 @@ class GameLibrariesTest {
 		GameLibraries game = GameLibraries.of(List.of(Path.of("/somewhere/lone.jar")), Path.of("/server/libraries"));
 
 		assertFalse(game.contains("somewhere", "lone"));
+	}
+
+	@Test
+	void readsTheClassPathModLauncherNames() {
+		Properties properties = new Properties();
+		properties.setProperty("legacyClassPath", String.join(File.pathSeparator, "/a.jar", "/b.jar"));
+		properties.setProperty("java.class.path", "/launcher.jar");
+
+		assertEquals(List.of(Path.of("/a.jar"), Path.of("/b.jar")), GameLibraries.launchClassPath(properties));
+	}
+
+	@Test
+	void readsTheJavaClassPathWithoutModLauncher() {
+		Properties properties = new Properties();
+		properties.setProperty("java.class.path", String.join(File.pathSeparator, "/a.jar", "/b.jar"));
+
+		assertEquals(List.of(Path.of("/a.jar"), Path.of("/b.jar")), GameLibraries.launchClassPath(properties));
 	}
 }

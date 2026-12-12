@@ -13,11 +13,13 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Properties;
 import java.util.Set;
 
 /**
- * The libraries the game itself runs on, which NeoForge puts on its launch class path ({@code legacyClassPath}): a
- * client's ICU4J, Guava, Gson and the rest. A mod's declared library the game already has is never loaded a second
+ * The libraries the game itself runs on: a client's ICU4J, Guava, Gson and the rest. NeoForge's loader on ModLauncher
+ * (Minecraft 1.21.1) names them in {@code legacyClassPath}, the loader that replaced it (1.21.11 and later) starts
+ * the game with them on the Java class path. A mod's declared library the game already has is never loaded a second
  * time, since two modules of one package stop the game from starting; the game's own version is used.
  * <p>
  * A library is known by its group and artifact, read from where its jar lies: a Maven layout below the game's
@@ -36,8 +38,9 @@ final class GameLibraries {
 	/** The game's libraries of this launch, from the system properties NeoForge's launcher reads. */
 	@NotNull
 	static GameLibraries ofLaunch() {
-		String libraryDirectory = System.getProperty("libraryDirectory");
-		return of(launchClassPath(), libraryDirectory == null ? null : Path.of(libraryDirectory).toAbsolutePath().normalize());
+		Properties properties = System.getProperties();
+		String libraryDirectory = properties.getProperty("libraryDirectory");
+		return of(launchClassPath(properties), libraryDirectory == null ? null : Path.of(libraryDirectory).toAbsolutePath().normalize());
 	}
 
 	@NotNull
@@ -77,9 +80,10 @@ final class GameLibraries {
 		return null;
 	}
 
+	/** The game's class path, as the launch's system properties name it. */
 	@NotNull
-	private static List<Path> launchClassPath() {
-		String file = System.getProperty("legacyClassPath.file");
+	static List<Path> launchClassPath(@NotNull Properties properties) {
+		String file = properties.getProperty("legacyClassPath.file");
 		if (file != null) {
 			try {
 				return Files.readAllLines(Path.of(file)).stream().filter(line -> !line.isBlank()).map(Path::of).toList();
@@ -88,7 +92,7 @@ final class GameLibraries {
 			}
 		}
 
-		String classPath = System.getProperty("legacyClassPath", "");
+		String classPath = properties.getProperty("legacyClassPath", properties.getProperty("java.class.path", ""));
 		if (classPath.isBlank()) return List.of();
 
 		return Arrays.stream(classPath.split(File.pathSeparator)).map(Path::of).toList();
