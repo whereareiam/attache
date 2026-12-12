@@ -1,6 +1,5 @@
 package me.whereareiam.attache.plugin.gradle.extension;
 
-import lombok.Getter;
 import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.plugin.gradle.AttacheNotation;
 import me.whereareiam.attache.plugin.gradle.model.AttacheLibraryMetadata;
@@ -35,9 +34,6 @@ public class AttacheExtension {
 	private final ListProperty<DescriptorRelocation> relocations;
 	private final Map<String, AttacheLibraryMetadata> libraries = new LinkedHashMap<>();
 	private final NamedDomainObjectContainer<AttacheGroup> groups;
-	/** How the plugin starts when its classes are nested in its jar. */
-	@Getter(onMethod_ = @NotNull)
-	private final AttacheLaunch launch;
 
 	@Inject
 	public AttacheExtension(@NotNull ObjectFactory objects) {
@@ -52,7 +48,6 @@ public class AttacheExtension {
 		this.repositories = objects.setProperty(String.class);
 		this.relocations = objects.listProperty(DescriptorRelocation.class).convention(Collections.emptyList());
 		this.groups = objects.domainObjectContainer(AttacheGroup.class, name -> new AttacheGroup(objects, name, this));
-		this.launch = objects.newInstance(AttacheLaunch.class);
 
 		if (inheritedDefaults != null) {
 			this.transitive.convention(inheritedDefaults.getTransitive());
@@ -64,10 +59,6 @@ public class AttacheExtension {
 			this.addMavenCentral.convention(true);
 			this.repositories.convention(Collections.emptySet());
 		}
-	}
-
-	public void launch(@NotNull Action<? super AttacheLaunch> action) {
-		action.execute(launch);
 	}
 
 	@NotNull
