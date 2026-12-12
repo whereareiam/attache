@@ -6,12 +6,18 @@ import org.gradle.api.Plugin;
 import org.gradle.api.Project;
 import org.gradle.api.artifacts.Configuration;
 import org.gradle.api.artifacts.Dependency;
+import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Gradle plugin entry point for Attache descriptor generation.
@@ -76,6 +82,7 @@ public class AttachePlugin implements Plugin<Project> {
 			project.getConfigurations().named(JavaPlugin.TEST_COMPILE_ONLY_CONFIGURATION_NAME, configuration -> configuration.extendsFrom(attache));
 			onTestRuntime(project, extension, attache);
 			onTestRuntime(project, extension, attacheOnly);
+			dependenciesOnTestRuntime(project, extension);
 
 			var descriptorTask = project.getTasks().register(GENERATE_TASK, GenerateAttacheDescriptorTask.class, task -> {
 				task.getOutputDirectory().convention(project.getLayout().getBuildDirectory().dir("generated/resources/attache"));
@@ -105,6 +112,62 @@ public class AttachePlugin implements Plugin<Project> {
 						? libraries.getAllDependencies().stream().map(Dependency::copy).toList()
 						: List.<Dependency>of()))
 		);
+	}
+
+	/**
+	 * Puts on the test runtime class path the libraries the project's project dependencies declare to Attache, and those
+	 * their own project dependencies declare, through every project between them: the tests run the code of those
+	 * projects outside Attache, as they run the project's own ({@link AttacheExtension#getLibrariesOnTestRuntime()}).
+	 */
+	private static void dependenciesOnTestRuntime(@NotNull Project project, @NotNull AttacheExtension extension) {
+		project.getConfigurations().named(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME, configuration ->
+				configuration.getDependencies().addAllLater(extension.getLibrariesOnTestRuntime().map(onRuntime -> onRuntime
+						? librariesOfDependencies(project)
+						: List.<Dependency>of()))
+		);
+	}
+
+	/**
+	 * The libraries every project the project's tests run declares to Attache: the projects its tests and its runtime
+	 * depend on, and theirs at runtime, transitively. The project's own libraries are not among them.
+	 */
+	@NotNull
+	private static List<Dependency> librariesOfDependencies(@NotNull Project project) {
+		Set<Project> reached = new LinkedHashSet<>();
+		Deque<Project> pending = new ArrayDeque<>();
+		for (String name : List.of(JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME, JavaPlugin.RUNTIME_ONLY_CONFIGURATION_NAME))
+			projectDependencies(project, name).forEach(pending::add);
+
+		List<Dependency> libraries = new ArrayList<>();
+		while (!pending.isEmpty()) {
+			Project dependency = pending.removeFirst();
+			if (dependency == project || !reached.add(dependency)) continue;
+
+			if (dependency.getPlugins().hasPlugin(AttachePlugin.class)) {
+				List<String> declaring = new ArrayList<>(List.of(ATTACHE_CONFIGURATION, ATTACHE_ONLY_CONFIGURATION));
+				dependency.getExtensions().getByType(AttacheExtension.class).getGroups()
+						.forEach(group -> declaring.add(groupConfigurationName(group.getName())));
+				for (String name : declaring)
+					dependency.getConfigurations().getByName(name).getAllDependencies().forEach(library -> libraries.add(library.copy()));
+			}
+
+			for (String name : List.of(JavaPlugin.API_CONFIGURATION_NAME, JavaPlugin.IMPLEMENTATION_CONFIGURATION_NAME,
+					JavaPlugin.RUNTIME_ONLY_CONFIGURATION_NAME))
+				projectDependencies(dependency, name).forEach(pending::add);
+		}
+
+		return libraries;
+	}
+
+	/** The projects a configuration of the project depends on, with what it inherits; none when it has no such configuration. */
+	@NotNull
+	private static List<Project> projectDependencies(@NotNull Project project, @NotNull String configurationName) {
+		Configuration configuration = project.getConfigurations().findByName(configurationName);
+		if (configuration == null) return List.of();
+
+		return configuration.getAllDependencies().withType(ProjectDependency.class).stream()
+				.map(dependency -> project.project(dependency.getPath()))
+				.toList();
 	}
 
 	/**
