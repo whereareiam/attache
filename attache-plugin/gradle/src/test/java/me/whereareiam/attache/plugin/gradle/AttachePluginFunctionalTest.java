@@ -1,6 +1,5 @@
 package me.whereareiam.attache.plugin.gradle;
 
-import me.whereareiam.attache.NestedPlugin;
 import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.descriptor.AttacheDescriptorCodec;
 import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
@@ -11,8 +10,6 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.jar.Attributes;
-import java.util.jar.JarFile;
 
 import static org.gradle.testkit.runner.TaskOutcome.SUCCESS;
 import static org.gradle.testkit.runner.TaskOutcome.UP_TO_DATE;
@@ -736,61 +733,6 @@ class AttachePluginFunctionalTest {
 		// The root's transitive default reaches commons-lang3 through commons-text; the module's override keeps slf4j-api out.
 		assertTrue(xml.contains("artifact-id=\"commons-lang3\" version=\"3.14.0\""));
 		assertFalse(xml.contains("artifact-id=\"slf4j-api\""));
-	}
-
-	@Test
-	void writesHowANestedPluginStartsIntoTheManifestOfItsJars() throws Exception {
-		writeFile("settings.gradle.kts", "rootProject.name = \"fixture\"\n");
-		writeFile("build.gradle.kts", """
-				plugins {
-				    id("me.whereareiam.attache")
-				    java
-				}
-
-				attache {
-				    launch {
-				        downgrade.set(true)
-				        libraries.set(".libraries")
-				    }
-				}
-				""");
-		writeFile("src/main/java/com/example/MyPlugin.java", "package com.example; public class MyPlugin {}\n");
-
-		GradleRunner.create()
-				.withProjectDir(tempDir.toFile())
-				.withPluginClasspath()
-				.withArguments("jar")
-				.build();
-
-		try (JarFile jar = new JarFile(tempDir.resolve("build/libs/fixture.jar").toFile())) {
-			Attributes attributes = jar.getManifest().getMainAttributes();
-			assertEquals("true", attributes.getValue(NestedPlugin.DOWNGRADE));
-			assertEquals(".libraries", attributes.getValue(NestedPlugin.LIBRARIES));
-		}
-	}
-
-	@Test
-	void writesNoLaunchAttributesWithoutLaunch() throws Exception {
-		writeFile("settings.gradle.kts", "rootProject.name = \"fixture\"\n");
-		writeFile("build.gradle.kts", """
-				plugins {
-				    id("me.whereareiam.attache")
-				    java
-				}
-				""");
-		writeFile("src/main/java/com/example/MyPlugin.java", "package com.example; public class MyPlugin {}\n");
-
-		GradleRunner.create()
-				.withProjectDir(tempDir.toFile())
-				.withPluginClasspath()
-				.withArguments("jar")
-				.build();
-
-		try (JarFile jar = new JarFile(tempDir.resolve("build/libs/fixture.jar").toFile())) {
-			Attributes attributes = jar.getManifest().getMainAttributes();
-			assertNull(attributes.getValue(NestedPlugin.DOWNGRADE));
-			assertNull(attributes.getValue(NestedPlugin.LIBRARIES));
-		}
 	}
 
 	private void writeFile(String relativePath, String content) throws Exception {

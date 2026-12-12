@@ -7,7 +7,7 @@ standalone Java applications, and ships a Gradle plugin that generates the descr
 
 - `attache-api`: public API: library and repository models, descriptors, resolution contracts.
 - `attache-common`: shared runtime: library loading, class loaders, relocation, descriptor reading, logging, and
-  the nested jar a platform's launcher loads (`NestedJar`).
+  the plugin's own jar a platform's bootstrap loads (`PluginJar`).
 - `attache-resolver`: the isolated Maven resolver, shaded with Maven Resolver into one jar (`bundle`).
 - `attache-launcher`: downloads and starts the resolver and initializes Attache.
 - `attache-platform/platform-*`: `bukkit`, `paper`, `bungeecord`, `velocity`, `standalone`, `spring` and
@@ -15,12 +15,14 @@ standalone Java applications, and ships a Gradle plugin that generates the descr
   jar a server installs: NeoForge's locator (`AttacheLocator`), with the Attache runtime inside it (`bundle`), on Java
   21. It hands every mod's declared libraries to NeoForge's jar-in-jar selection, nested in one game library
   (`LibraryCarrier`), leaving out what the game ships (`GameLibraries`). `bukkit` also holds
-  the launcher of nested plugins (`NestedBukkitPlugin`), which starts a plugin's classes nested in its jar.
+  `BukkitBootstrap`, the plugin a server loads to have Attache load the plugin's own jar, and its contract `BukkitPlugin`.
 - `attache-transformer/transformer-*`: library transformers a plugin ships when it needs them; each is published as
   `me.whereareiam:attache-<transformer>`. `downgrade` downgrades jars for an older Java with JvmDowngrader, which it
-  runs in a class loader of its own above the JDK and calls through `Downgrader`, a service of that loader.
-- `attache-plugin/gradle`: the Gradle plugin `me.whereareiam.attache`, published as
-  `me.whereareiam:attache-gradle-plugin` with its plugin marker.
+  runs in a class loader of its own above the JDK and calls through `Downgrader`, a service of that loader. A
+  transformer names its `LibraryTransformerFactory` in `META-INF/services`, so a bootstrap registers it by itself.
+- `attache-plugin/gradle`: the Gradle plugins `me.whereareiam.attache` and `me.whereareiam.attache.bootstrap`,
+  published as `me.whereareiam:attache-gradle-plugin` with their plugin markers. The bootstrap plugin builds the jar
+  a server loads from the `bootstrap` configuration and source set and knows no platform.
 - `build-logic/`: conventions: `library`, `bundle`, `platform`, `transformer`, `gradle-plugin`, `publication`, `toolchain`
   (Java 17 bytecode), `testing`.
 

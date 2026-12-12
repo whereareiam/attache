@@ -19,7 +19,7 @@ Attache allows you to download, cache, relocate, and load dependencies at runtim
 - **Repository Management**: Support for Maven Central, Maven Local, custom repositories, and more
 - **Isolated Class Loading**: Load libraries in isolated class loaders when needed
 - **Checksum Verification**: Verify downloaded libraries with SHA-256 checksums
-- **Older Javas**: Downgrade libraries, and a plugin's own nested classes, for the Java running
+- **Older Javas**: Downgrade libraries, and the plugin itself through a bootstrap, for the Java running
 
 ## Installation
 
@@ -490,32 +490,41 @@ libraryManager.loadDescriptors();
 - JvmDowngrader runs in a class loader of its own, found through `META-INF/services`: a plugin that relocates Attache
   merges its service files when it shades it, such as with Shadow's `mergeServiceFiles()`, so their names follow.
 
-#### Nested Plugins
+#### Transforming the Plugin Itself
 
-A plugin downgraded when it is built names newer Java types as an older Java has them, such as `Map` for
-`SequencedMap`, while its libraries keep them where the running Java loads them as they are; a call between them then
-fails. A nested plugin avoids it: its classes stay as built inside its jar, and a launcher of Attache, built for the
-oldest Java, loads them through the same transformers as their libraries, so both are downgraded together or not at
-all.
+A transformer changes the libraries Attache loads, not the plugin that loads them: the server has loaded the plugin's
+classes before any of its code runs. Where the plugin must change with its libraries, such as a plugin built for Java
+21 on a server on Java 11, a bootstrap starts first and loads the plugin's own jar through Attache, like a library,
+through the same transformers. A plugin downgraded when it is built instead names newer Java types as an older Java
+has them, such as `Map` for `SequencedMap`, while its libraries keep them, and a call between them fails.
 
-On Bukkit, the plugin names `me.whereareiam.attache.platform.bukkit.nested.NestedBukkitPlugin` as its main class, and
-its nested classes name the class that starts it as a service of `BukkitEntry`, in
-`META-INF/services/me.whereareiam.attache.platform.bukkit.nested.BukkitEntry`. It is the platform whose servers span Javas from 11 on; Paper's plugin class
-loader reads classes only from the plugin's own jar, and a Paper or Velocity plugin is built for the Java its oldest
-server runs instead.
+The Gradle plugin `me.whereareiam.attache.bootstrap` builds the jar a server loads. It knows no platform: the
+`bootstrap` configuration and source set hold what goes into that jar beside the plugin's own.
 
 ```kotlin
-attache {
-    launch {
-        downgrade.set(true)         // needs attache-downgrade in the jar
-        libraries.set(".libraries") // the libraries' folder; lib by default
-    }
+plugins {
+    id("me.whereareiam.attache.bootstrap")
+}
+
+dependencies {
+    bootstrap("me.whereareiam:attache-bukkit:<version>")      // the platform's bootstrap
+    bootstrap("me.whereareiam:attache-downgrade:<version>")   // a transformer, registered because it is there
+}
+
+bootstrap {
+    main.set("com.example.MyPlugin")   // or write META-INF/services/me.whereareiam.attache.bootstrap.Plugin yourself
+    libraries.set(".libraries")        // the libraries' folder; lib by default
 }
 ```
 
+```yaml
+# src/bootstrap/resources/plugin.yml
+main: me.whereareiam.attache.platform.bukkit.BukkitBootstrap
+```
+
 ```java
-// Named in META-INF/services/me.whereareiam.attache.platform.bukkit.nested.BukkitEntry of the nested jar.
-public final class MyPlugin implements BukkitEntry {
+// src/main/java
+public final class MyPlugin implements BukkitPlugin {
 	@Override
 	public void load(@NotNull JavaPlugin plugin, @NotNull BukkitLibraryManager libraries) {
 		libraries.addMavenCentral();
@@ -528,13 +537,17 @@ public final class MyPlugin implements BukkitEntry {
 }
 ```
 
-- The build nests the jar with the plugin's classes at `META-INF/attache/plugin.jar` of the jar the server loads,
-  which holds the launcher, Attache and, to downgrade, `attache-downgrade`; `launch` writes the settings into the
-  manifest of the project's jars.
-- A plugin that relocates Attache merges its service files, such as with Shadow's `mergeServiceFiles()`, so the
-  entry's service file is named after the relocated `BukkitEntry`.
-- The nested classes join the plugin's own class loader, so other plugins see them as before; the copy in the
-  libraries' folder is replaced whenever the nested jar changes.
+- `src/bootstrap/resources` holds what the server reads from the jar, and `src/bootstrap/java` classes of your own
+  that the server loads first; `src/main` is the plugin, compiled against what `bootstrap` brings.
+- `bootstrapJar`, part of `assemble`, is the jar a server loads, with the plugin's own jar at
+  `META-INF/attache/plugin.jar`: the `jar` task's, or the one `bootstrap { plugin.set(...) }` names, such as the
+  `shadowJar` task's. It is a Shadow jar, so relocate in it what you relocate in the plugin's, Attache included.
+- A bootstrap registers every transformer whose jar is in `bootstrap`: a transformer names its
+  `LibraryTransformerFactory` in `META-INF/services`.
+- The plugin's classes join the plugin's own class loader, so other plugins see them as before; the copy in the
+  libraries' folder is replaced whenever the plugin's jar changes.
+- Bukkit has a bootstrap, `BukkitBootstrap`: its servers span Javas from 11 on. Paper's plugin class loader reads
+  classes only from the plugin's own jar, so a Paper or Velocity plugin is built for the Java its oldest server runs.
 
 ## Credits
 
