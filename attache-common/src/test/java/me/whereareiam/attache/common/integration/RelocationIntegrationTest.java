@@ -11,6 +11,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -213,10 +215,55 @@ class RelocationIntegrationTest {
 		assertTrue(Files.exists(relocatedFile));
 	}
 
+	@Test
+	void testRelocatedJarLeavesOutMavenMetadata() throws Exception {
+		Path relocatedFile = libraryManager.downloadLibrary(relocatedCommonsText());
+
+		try (JarFile jarFile = new JarFile(relocatedFile.toFile())) {
+			boolean hasMavenMetadata = StreamSupport.stream(jarFile.stream().spliterator(), false)
+					.map(JarEntry::getName)
+					.anyMatch(name -> name.startsWith("META-INF/maven/"));
+
+			assertFalse(hasMavenMetadata, "A relocated jar is no longer the artifact Maven's records describe");
+			assertNotNull(jarFile.getEntry("me/test/relocated/commons/text/StringSubstitutor.class"));
+		}
+	}
+
+	@Test
+	void testRelocatedJarDoesNotPassForTheLibrary() throws Exception {
+		Path relocatedFile = libraryManager.downloadLibrary(relocatedCommonsText());
+		LibraryRequest library = LibraryRequest.builder()
+				.groupId(TEST_GROUP_ID)
+				.artifactId(TEST_ARTIFACT_ID)
+				.version(TEST_VERSION)
+				.build();
+
+		try (URLClassLoader loaded = new URLClassLoader(new URL[]{relocatedFile.toUri().toURL()}, null)) {
+			libraryManager.descriptorClassLoader = loaded;
+
+			assertNull(libraryManager.findSkipReason(library),
+					"The library is still to be loaded where only a relocated copy of it is");
+		}
+	}
+
+	private static LibraryRequest relocatedCommonsText() {
+		return LibraryRequest.builder()
+				.groupId(TEST_GROUP_ID)
+				.artifactId(TEST_ARTIFACT_ID)
+				.version(TEST_VERSION)
+				.relocations(Collections.singleton(
+						RelocationRule.builder()
+								.pattern("org{}apache{}commons{}text")
+								.relocatedPattern("me{}test{}relocated{}commons{}text")
+								.build()))
+				.build();
+	}
+
 	/**
 	 * Test implementation of BaseLibraryManager for integration testing.
 	 */
 	private static class TestLibraryManager extends BaseLibraryManager {
+		private ClassLoader descriptorClassLoader;
 
 		public TestLibraryManager(Path tempDir) {
 			super(new TestLoggingHelper(), tempDir, "lib");
@@ -225,6 +272,11 @@ class RelocationIntegrationTest {
 		@Override
 		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
 			// No-op for testing
+		}
+
+		@Override
+		protected @NotNull ClassLoader getDescriptorClassLoader() {
+			return descriptorClassLoader == null ? super.getDescriptorClassLoader() : descriptorClassLoader;
 		}
 
 		public void closeAllClassLoaders() {

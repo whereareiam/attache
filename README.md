@@ -335,7 +335,9 @@ addonLibraries.setDescriptorSources(List.of(addonJar.toUri().toURL()));
 addonLibraries.loadDescriptors();
 ```
 
-Libraries the application's class loader already provides are still skipped where the request allows it.
+Libraries the application's class loader already provides are still skipped where the request allows it. A copy
+Attache relocated does not count: a relocated jar leaves out the artifact's Maven records (`META-INF/maven/`), so a
+library one descriptor relocates and another loads as it is is loaded both ways.
 
 For BungeeCord plugins, avoid declaring the same artifacts in Bungee's native `libraries` block and in Attache-managed descriptors at the same time. Let one system own each dependency to avoid duplicate loading and version ambiguity.
 
