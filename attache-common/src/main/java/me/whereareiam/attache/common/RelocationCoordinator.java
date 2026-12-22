@@ -18,10 +18,25 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static java.util.Objects.requireNonNull;
 
 final class RelocationCoordinator implements AutoCloseable {
+	/**
+	 * Maven's record of an artifact inside its jar. A relocated jar leaves it out: its classes are no longer the
+	 * artifact's, and a library manager that found the record would take the artifact as present and skip it.
+	 */
+	private static final String MAVEN_METADATA = "META-INF/maven/";
+
+	/**
+	 * The form of a relocated jar, written before the source's fingerprint, so a jar relocated in an earlier form is
+	 * relocated again.
+	 */
+	private static final String FORM = "2";
+
 	private final BaseLibraryManager libraryManager;
 	private final Path saveDirectory;
 	private final ConcurrentMap<Path, CompletableFuture<Path>> inFlightRelocations = new ConcurrentHashMap<>();
@@ -61,7 +76,7 @@ final class RelocationCoordinator implements AutoCloseable {
 	private Path relocateNow(@NotNull Path in, @NotNull Path file, @NotNull Collection<RelocationRule> relocations) {
 		Path tmpOut = null;
 		try {
-			String fingerprint = HexFormat.of().formatHex(ArtifactIntegrity.sha256(in));
+			String fingerprint = FORM + ":" + HexFormat.of().formatHex(ArtifactIntegrity.sha256(in));
 			Path marker = file.resolveSibling(file.getFileName() + ".source.sha256");
 			if (Files.exists(file) && Files.isRegularFile(marker)
 					&& Files.readString(marker).equals(fingerprint))
@@ -71,6 +86,7 @@ final class RelocationCoordinator implements AutoCloseable {
 			tmpOut = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
 
 			getRelocator().relocate(in, tmpOut, relocations);
+			withoutMavenMetadata(tmpOut);
 			Files.move(tmpOut, file, StandardCopyOption.REPLACE_EXISTING);
 			Files.writeString(marker, fingerprint);
 
@@ -82,6 +98,31 @@ final class RelocationCoordinator implements AutoCloseable {
 			throw new UncheckedIOException(e);
 		} finally {
 			deleteTemporaryOutput(tmpOut);
+		}
+	}
+
+	// Rewrites the jar without Maven's records of the artifacts it came from.
+	private static void withoutMavenMetadata(@NotNull Path jar) throws IOException {
+		Path rewritten = jar.resolveSibling(jar.getFileName() + ".rewrite");
+		try {
+			copyWithoutMavenMetadata(jar, rewritten);
+			Files.move(rewritten, jar, StandardCopyOption.REPLACE_EXISTING);
+		} finally {
+			Files.deleteIfExists(rewritten);
+		}
+	}
+
+	private static void copyWithoutMavenMetadata(@NotNull Path from, @NotNull Path to) throws IOException {
+		try (ZipInputStream source = new ZipInputStream(Files.newInputStream(from));
+		     ZipOutputStream target = new ZipOutputStream(Files.newOutputStream(to))) {
+			for (ZipEntry entry = source.getNextEntry(); entry != null; entry = source.getNextEntry()) {
+				if (entry.getName().startsWith(MAVEN_METADATA))
+					continue;
+
+				target.putNextEntry(new ZipEntry(entry.getName()));
+				source.transferTo(target);
+				target.closeEntry();
+			}
 		}
 	}
 
