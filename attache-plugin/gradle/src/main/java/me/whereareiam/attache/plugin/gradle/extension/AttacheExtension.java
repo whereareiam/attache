@@ -70,8 +70,8 @@ public class AttacheExtension {
 	}
 
 	/**
-	 * Whether the project's tests run with its declared libraries on their class path, as tests that run outside Attache
-	 * need; {@code true} by default. A project whose tests run inside the application, which loads its libraries through
+	 * Whether the project's tests run with its declared libraries on their class path, and with those the projects it
+	 * depends on declare, as tests that run outside Attache need; {@code true} by default. A project whose tests run inside the application, which loads its libraries through
 	 * Attache (NeoForge's unit tests in a loaded game), sets it to {@code false}, so no library is there twice. Its tests
 	 * still compile against them.
 	 *

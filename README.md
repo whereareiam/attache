@@ -103,7 +103,10 @@ dependencies {
 `attache` and `attacheApi` libraries are compiled against (`attacheApi` also by the project's consumers); `attacheOnly`
 ones only load at runtime. None of them is packaged or put on the runtime class path, since Attache loads them. Tests
 compile against every declared library, grouped ones included, and run with them on their class path, since tests
-usually run outside Attache. A project whose tests run inside the application, which loads the libraries through
+usually run outside Attache. They also run with the libraries the projects they depend on declare, through every project
+of the build between them, whether that project applies the plugin or not: tests that run another project's code need
+its libraries as well. A project needs the plugin for that even when it declares nothing itself. A project whose tests
+run inside the application, which loads the libraries through
 Attache (NeoForge's unit tests in a loaded game), leaves them off the test runtime with
 `attache { librariesOnTestRuntime.set(false) }`.
 
