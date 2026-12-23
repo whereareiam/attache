@@ -166,6 +166,11 @@ attache {
 }
 ```
 
+A library the server already provides is still taken from the server while no relocation renames anything in the server's
+copy. Attache looks into that copy for the relocated packages: one that holds or uses them has the wrong names, so the
+library is downloaded and relocated, and so is one whose copy Attache cannot read as a jar file. This holds for the
+relocations of a single library and for transitive dependencies too.
+
 Libraries that only some installations need, such as the driver of one database, go in a named group. A grouped library is downloaded only when the application asks for its group at runtime, and declaring it in a group also adds it as a dependency:
 
 ```kotlin
@@ -399,9 +404,10 @@ addonLibraries.setDescriptorSources(List.of(addonJar.toUri().toURL()));
 addonLibraries.loadDescriptors();
 ```
 
-Libraries the application's class loader already provides are still skipped where the request allows it. A copy
-Attache relocated does not count: a relocated jar leaves out the artifact's Maven records (`META-INF/maven/`), so a
-library one descriptor relocates and another loads as it is is loaded both ways.
+Libraries the application's class loader already provides are still skipped where the request allows it and no
+relocation renames anything in the copy it provides. A copy Attache relocated does not count: a relocated jar leaves out
+the artifact's Maven records (`META-INF/maven/`), so a library one descriptor relocates and another loads as it is is
+loaded both ways.
 
 For BungeeCord plugins, avoid declaring the same artifacts in Bungee's native `libraries` block and in Attache-managed descriptors at the same time. Let one system own each dependency to avoid duplicate loading and version ambiguity.
 

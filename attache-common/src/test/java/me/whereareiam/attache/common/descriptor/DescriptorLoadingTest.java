@@ -9,6 +9,7 @@ import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
 import me.whereareiam.attache.type.Level;
 import me.whereareiam.attache.type.VerbosityMode;
 import me.whereareiam.attache.model.LibraryRequest;
+import me.whereareiam.attache.model.RelocationRule;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -22,6 +23,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -51,6 +54,27 @@ class DescriptorLoadingTest {
 			assertEquals(List.of("alpha-1.0.0.jar", "beta-1.0.0.jar"), manager.getLoadedArtifacts());
 			assertTrue(manager.getRepositories().contains("https://repo1.maven.org/maven2/"));
 			assertTrue(manager.getRepositories().contains("https://repo.example.com/releases/"));
+		}
+	}
+
+	@Test
+	void takesALibraryFromTheServerThatNoFragmentsRelocationTouches() throws Exception {
+		AttacheDescriptorFragment relocating = fragment("relocating");
+		relocating.getRelocations().add(RelocationRule.builder().pattern("org{}renamed").relocatedPattern("app.renamed").build());
+		writeDescriptor("relocating", relocating);
+		writeDescriptor("other", fragment("other", library("alpha")));
+
+		Path server = tempDir.resolve("alpha-1.0.0.jar");
+		try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(server))) {
+			jar.putNextEntry(new JarEntry("example/test/Alpha.class"));
+			jar.closeEntry();
+		}
+
+		try (URLClassLoader classLoader = new URLClassLoader(new URL[]{tempDir.toUri().toURL(), server.toUri().toURL()}, null);
+		     TestDescriptorLibraryManager manager = new TestDescriptorLibraryManager(tempDir, classLoader)) {
+			manager.loadDescriptors();
+
+			assertEquals(List.of(), manager.getLoadedArtifacts());
 		}
 	}
 
