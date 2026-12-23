@@ -2,13 +2,20 @@ package me.whereareiam.attache.plugin.gradle;
 
 import me.whereareiam.attache.descriptor.AttacheDescriptorCodec;
 import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
+import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
 import org.gradle.testkit.runner.BuildResult;
 import org.gradle.testkit.runner.GradleRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.File;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.gradle.testkit.runner.TaskOutcome.SUCCESS;
 import static org.gradle.testkit.runner.TaskOutcome.UP_TO_DATE;
@@ -733,6 +740,150 @@ class AttachePluginFunctionalTest {
 		assertFalse(xml.contains("artifact-id=\"slf4j-api\""));
 	}
 
+	@Test
+	void writesTheDescriptorsOfSubprojectsThatEachLoadThePlugin() throws Exception {
+		publishLibrary("registry", "first");
+		publishLibrary("registry", "second");
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+				include(":common", ":mod")
+				
+				dependencyResolutionManagement {
+				    repositories {
+				        maven(rootDir.resolve("registry"))
+				    }
+				}
+				""");
+		writeFile("build.gradle.kts", """
+				gradle.projectsEvaluated {
+				    check(project.extensions.findByName("attache") == null) { "The root project never applied the plugin" }
+				}
+				""");
+		writeFile("common/build.gradle.kts", loadingThePlugin() + """
+				dependencies {
+				    "attache"("example.test:first:1.0.0")
+				}
+				""");
+		writeFile("mod/another-plugin/another.txt", "");
+		writeFile("mod/build.gradle.kts", loadingThePlugin("another-plugin") + """
+				dependencies {
+				    "attache"("example.test:second:1.0.0")
+				}
+				""");
+
+		GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withArguments("generateAttacheDescriptor")
+				.build();
+
+		assertEquals("first", descriptorOf("common").getLibraries().get(0).getArtifactId());
+		assertEquals("second", descriptorOf("mod").getLibraries().get(0).getArtifactId());
+	}
+
+	@Test
+	void inheritsEverySharedSettingOfARootProjectThatAppliesThePlugin() throws Exception {
+		publishLibrary("registry", "published");
+		publishLibrary("local", "in-development", "published");
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+				include(":module")
+				
+				dependencyResolutionManagement {
+				    repositories {
+				        mavenLocal()
+				        maven(rootDir.resolve("registry"))
+				    }
+				}
+				""");
+		writeFile("build.gradle.kts", loadingThePlugin() + """
+				extensions.configure<AttacheExtension>("attache") {
+				    transitive.set(true)
+				    addMavenCentral.set(false)
+				    mavenLocal()
+				    repository("https://repo.example.com/shared")
+				}
+				""");
+		writeFile("module/another-plugin/another.txt", "");
+		writeFile("module/build.gradle.kts", loadingThePlugin("another-plugin") + """
+				dependencies {
+				    "attache"("example.test:in-development:1.0.0")
+				}
+				""");
+
+		GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withArguments(":module:generateAttacheDescriptor", "-Dmaven.repo.local=" + tempDir.resolve("local"))
+				.build();
+
+		AttacheDescriptorFragment descriptor = descriptorOf("module");
+		assertFalse(descriptor.isAddMavenCentral());
+		assertEquals(Set.of("https://repo.example.com/shared"), descriptor.getRepositories());
+		// The declared library brings the published one, and only what came from the local repository is marked.
+		assertEquals(Map.of("in-development", true, "published", false), descriptor.getLibraries().stream()
+				.collect(Collectors.toMap(AttacheDescriptorLibrary::getArtifactId, AttacheDescriptorLibrary::isMavenLocal)));
+	}
+
+	@Test
+	void inheritsFromARootProjectThatAppliesThePluginAfterItsSubprojects() throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+				include(":module")
+				""");
+		writeFile("module/build.gradle.kts", "");
+		writeFile("build.gradle.kts", """
+				import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension
+				
+				plugins {
+				    id("me.whereareiam.attache") apply false
+				}
+				
+				subprojects {
+				    apply(plugin = "java")
+				    apply(plugin = "me.whereareiam.attache")
+				}
+				
+				apply(plugin = "me.whereareiam.attache")
+				
+				extensions.configure<AttacheExtension>("attache") {
+				    repository("https://repo.example.com/shared")
+				}
+				""");
+
+		GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withPluginClasspath()
+				.withArguments(":module:generateAttacheDescriptor")
+				.build();
+
+		assertEquals(Set.of("https://repo.example.com/shared"), descriptorOf("module").getRepositories());
+	}
+
+	/**
+	 * The start of a build script that applies the plugin from its own project's class path, as a {@code plugins} block
+	 * naming the plugin's version does. Gradle then loads the plugin once for each class path, so projects with different
+	 * other plugins get classes of their own. TestKit's {@code withPluginClasspath()} loads it once for the whole build.
+	 */
+	private static String loadingThePlugin(String... otherPlugins) {
+		Stream<String> plugin = GradleRunner.create().withPluginClasspath().getPluginClasspath().stream().map(File::getPath);
+		String classpath = Stream.concat(plugin, Stream.of(otherPlugins))
+				.map(path -> '"' + path.replace('\\', '/') + '"')
+				.collect(Collectors.joining(", "));
+
+		return """
+				import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension
+				
+				buildscript {
+				    dependencies {
+				        classpath(files(%s))
+				    }
+				}
+				
+				apply(plugin = "java")
+				apply(plugin = "me.whereareiam.attache")
+				
+				""".formatted(classpath);
+	}
+
 	/** A module that takes the setting from the root project and its libraries from the local repository or the registry. */
 	private void writeMavenLocalFixture(String setting) throws Exception {
 		writeFile("settings.gradle.kts", """
@@ -768,17 +919,21 @@ class AttachePluginFunctionalTest {
 				""");
 	}
 
-	/** Publishes a library into a Maven repository in a folder of the fixture. */
-	private void publishLibrary(String repository, String artifactId) throws Exception {
+	/** Publishes a library, with the libraries it depends on, into a Maven repository in a folder of the fixture. */
+	private void publishLibrary(String repository, String artifactId, String... dependencies) throws Exception {
 		String path = repository + "/example/test/" + artifactId + "/1.0.0/" + artifactId + "-1.0.0";
+		String declared = Stream.of(dependencies)
+				.map(dependency -> "<dependency><groupId>example.test</groupId><artifactId>" + dependency + "</artifactId><version>1.0.0</version></dependency>")
+				.collect(Collectors.joining());
 		writeFile(path + ".pom", """
 				<project>
 				  <modelVersion>4.0.0</modelVersion>
 				  <groupId>example.test</groupId>
 				  <artifactId>%s</artifactId>
 				  <version>1.0.0</version>
+				  <dependencies>%s</dependencies>
 				</project>
-				""".formatted(artifactId));
+				""".formatted(artifactId, declared));
 		writeFile(path + ".jar", artifactId);
 	}
 
@@ -791,6 +946,14 @@ class AttachePluginFunctionalTest {
 				.build();
 
 		return Files.readString(tempDir.resolve("module/build/generated/resources/attache/META-INF/attache/module/attache.xml"));
+	}
+
+	/** The descriptor the build wrote for a subproject. */
+	private AttacheDescriptorFragment descriptorOf(String subproject) throws Exception {
+		Path descriptor = tempDir.resolve(subproject + "/build/generated/resources/attache/META-INF/attache/" + subproject + "/attache.xml");
+		try (InputStream content = Files.newInputStream(descriptor)) {
+			return AttacheDescriptorCodec.decode(content);
+		}
 	}
 
 	private void writeFile(String relativePath, String content) throws Exception {
