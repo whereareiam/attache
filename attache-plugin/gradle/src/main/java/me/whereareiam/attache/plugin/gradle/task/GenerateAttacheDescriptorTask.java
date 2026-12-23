@@ -1,5 +1,6 @@
 package me.whereareiam.attache.plugin.gradle.task;
 
+import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.descriptor.AttacheDescriptorCodec;
 import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
 import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
@@ -33,6 +34,7 @@ import org.gradle.work.DisableCachingByDefault;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.IOException;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -297,6 +299,7 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 		if (classifier != null && !classifier.isBlank()) {
 			library.setClassifier(classifier);
 		}
+		library.setMavenLocal(extension.getMavenLocal().getOrElse(false) && isFromMavenLocal(artifact));
 		// Gradle has resolved what the library depends on; Attache loads this list as it is.
 		library.setResolveTransitiveDependencies(false);
 
@@ -316,6 +319,12 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 
 	private static <T> void copyAttribute(@NotNull AttributeContainer from, @NotNull AttributeContainer to, @NotNull Attribute<T> attribute) {
 		to.attribute(attribute, Objects.requireNonNull(from.getAttribute(attribute)));
+	}
+
+	/** Whether Gradle took the jar from this machine's local Maven repository, whose files it uses in place. */
+	private static boolean isFromMavenLocal(@NotNull ResolvedArtifact artifact) {
+		Path repository = Path.of(URI.create(Repositories.mavenLocal()));
+		return artifact.getFile().toPath().startsWith(repository);
 	}
 
 	private static boolean isJar(@NotNull ResolvedArtifact artifact) {

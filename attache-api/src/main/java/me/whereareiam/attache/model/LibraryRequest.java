@@ -41,6 +41,12 @@ public class LibraryRequest {
 	Collection<String> fallbackRepositories;
 
 	/**
+	 * Should the local Maven repository of the machine that loads this library be asked before any other repository?
+	 */
+	@Builder.Default
+	boolean mavenLocal = false;
+
+	/**
 	 * Maven group ID.
 	 */
 	@NotNull

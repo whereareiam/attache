@@ -2,6 +2,7 @@ package me.whereareiam.attache.type;
 
 /**
  * Enum representing the resolution mode of repositories, determining the order in which repositories are searched when resolving dependencies.
+ * In every mode, a library that asks for the local Maven repository ({@code LibraryRequest.mavenLocal}) is looked for there first.
  */
 public enum ResolutionMode {
 	/**

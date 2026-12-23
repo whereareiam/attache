@@ -37,7 +37,6 @@ import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static java.util.Objects.requireNonNull;
@@ -543,32 +542,24 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	}
 
 	/**
-	 * Resolves the repository URLs for this library.
+	 * Resolves the repository URLs for this library: this machine's local Maven repository first if the library asks for
+	 * it, then the others in the order of the {@linkplain #getRepositoryResolutionMode() resolution mode}.
 	 *
 	 * @param library the library to resolve repositories for
 	 * @return the resolved repositories
 	 */
 	public Collection<String> resolveRepositories(@NotNull LibraryRequest library) {
-		return switch (getRepositoryResolutionMode()) {
-			case GLOBAL_FIRST -> Stream.of(
-							getRepositories(),
-							library.getRepositories(),
-							library.getFallbackRepositories())
-					.flatMap(Collection::stream)
-					.collect(Collectors.toCollection(LinkedHashSet::new));
-			case LIBRARY_FIRST -> Stream.of(
-							library.getRepositories(),
-							library.getFallbackRepositories(),
-							getRepositories())
-					.flatMap(Collection::stream)
-					.collect(Collectors.toCollection(LinkedHashSet::new));
-			default -> Stream.of(
-							library.getRepositories(),
-							getRepositories(),
-							library.getFallbackRepositories())
-					.flatMap(Collection::stream)
-					.collect(Collectors.toCollection(LinkedHashSet::new));
+		Stream<Collection<String>> ordered = switch (getRepositoryResolutionMode()) {
+			case GLOBAL_FIRST -> Stream.of(getRepositories(), library.getRepositories(), library.getFallbackRepositories());
+			case LIBRARY_FIRST -> Stream.of(library.getRepositories(), library.getFallbackRepositories(), getRepositories());
+			default -> Stream.of(library.getRepositories(), getRepositories(), library.getFallbackRepositories());
 		};
+
+		Set<String> repositories = new LinkedHashSet<>();
+		if (library.isMavenLocal()) repositories.add(Repositories.mavenLocal());
+		ordered.forEach(repositories::addAll);
+
+		return repositories;
 	}
 
 	/**
@@ -666,8 +657,11 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 				throw new IllegalStateException("Libraries " + existing + " and " + root + " are the same artifact in one dependency graph");
 		}
 
+		// One graph asks its repositories in one order, so the libraries that want the local Maven repository first go first.
 		Set<String> repositories = new LinkedHashSet<>();
-		roots.forEach(root -> repositories.addAll(resolveRepositories(root)));
+		roots.stream()
+				.sorted(Comparator.comparing(LibraryRequest::isMavenLocal).reversed())
+				.forEach(root -> repositories.addAll(resolveRepositories(root)));
 
 		Set<LibraryRequest> requests = new LinkedHashSet<>();
 		libraries.stream().filter(library -> !library.isResolveTransitiveDependencies()).forEach(requests::add);

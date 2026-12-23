@@ -135,6 +135,7 @@ public final class AttacheDescriptorCodec {
 		appendAttribute(xml, "loader", library.getLoader());
 		appendAttribute(xml, "resolve-transitive-dependencies", Boolean.toString(library.isResolveTransitiveDependencies()));
 		appendAttribute(xml, "group", library.getGroup());
+		if (library.isMavenLocal()) appendAttribute(xml, "maven-local", "true");
 
 		if (library.getUrls().isEmpty()
 				&& library.getRepositories().isEmpty()
@@ -239,6 +240,7 @@ public final class AttacheDescriptorCodec {
 			library.setLoader(readAttribute(libraryElement, "loader"));
 			library.setResolveTransitiveDependencies(readBooleanAttribute(libraryElement, "resolve-transitive-dependencies", false));
 			library.setGroup(readAttribute(libraryElement, "group"));
+			library.setMavenLocal(readBooleanAttribute(libraryElement, "maven-local", false));
 
 			readValueElements(libraryElement, "urls", "url", library.getUrls());
 			readValueElements(libraryElement, "repositories", "repository", library.getRepositories());

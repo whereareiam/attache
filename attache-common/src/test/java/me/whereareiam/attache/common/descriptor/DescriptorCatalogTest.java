@@ -12,7 +12,9 @@ import java.io.StringReader;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DescriptorCatalogTest {
@@ -84,6 +86,35 @@ class DescriptorCatalogTest {
 		AttacheDescriptorFragment decoded = AttacheDescriptorCodec.decode(new StringReader(AttacheDescriptorCodec.encode(fragment)));
 
 		assertEquals(fragment, decoded);
+	}
+
+	@Test
+	void asksMavenLocalForALibraryThatOneOfTheBuildsTookFromThere() {
+		AttacheDescriptorLibrary marked = library("alpha");
+		marked.setMavenLocal(true);
+
+		var takenLocally = loaded("local", fragment("local", marked));
+		var takenElsewhere = loaded("released", fragment("released", library("alpha")));
+
+		for (var fragments : List.of(List.of(takenLocally, takenElsewhere), List.of(takenElsewhere, takenLocally))) {
+			DescriptorCatalog catalog = DescriptorCatalog.merge(fragments);
+			AttacheDescriptorLibrary merged = catalog.getDefaultLibraries().get(0);
+
+			assertEquals(1, catalog.getDefaultLibraries().size());
+			assertTrue(catalog.toLibraryRequest(merged).isMavenLocal());
+		}
+	}
+
+	@Test
+	void codecKeepsTheMarkOfALibraryFromMavenLocal() throws Exception {
+		AttacheDescriptorLibrary marked = library("alpha");
+		marked.setMavenLocal(true);
+		AttacheDescriptorFragment fragment = fragment("platform", marked, library("beta"));
+
+		String xml = AttacheDescriptorCodec.encode(fragment);
+
+		assertEquals(fragment, AttacheDescriptorCodec.decode(new StringReader(xml)));
+		assertFalse(AttacheDescriptorCodec.encode(fragment("platform", library("beta"))).contains("maven-local"));
 	}
 
 	@NotNull

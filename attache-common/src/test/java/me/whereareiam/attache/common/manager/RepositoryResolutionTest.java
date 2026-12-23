@@ -9,6 +9,8 @@ import me.whereareiam.attache.type.ResolutionMode;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -152,6 +154,26 @@ class RepositoryResolutionTest {
 
 		Collection<String> repos = libraryManager.getRepositories();
 		assertTrue(repos.contains(Repositories.mavenLocal()));
+	}
+
+	@ParameterizedTest
+	@EnumSource(ResolutionMode.class)
+	void testMavenLocalComesFirstForALibraryThatAsksForIt(ResolutionMode mode) {
+		libraryManager.addRepository("https://global-repo.com/");
+		libraryManager.setRepositoryResolutionMode(mode);
+
+		LibraryRequest library = LibraryRequest.builder()
+				.groupId("com.example")
+				.artifactId("test")
+				.version("1.0.0")
+				.repository("https://library-repo.com/")
+				.build();
+		List<String> others = List.copyOf(libraryManager.resolveRepositories(library));
+		List<String> withMavenLocal = List.copyOf(libraryManager.resolveRepositories(library.toBuilder().mavenLocal(true).build()));
+
+		assertFalse(others.contains(Repositories.mavenLocal()));
+		assertEquals(Repositories.mavenLocal(), withMavenLocal.get(0));
+		assertEquals(others, withMavenLocal.subList(1, withMavenLocal.size()));
 	}
 
 	@Test
