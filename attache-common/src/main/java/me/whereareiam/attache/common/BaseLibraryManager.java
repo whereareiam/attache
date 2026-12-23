@@ -12,6 +12,7 @@ import me.whereareiam.attache.common.descriptor.DescriptorCatalog;
 import me.whereareiam.attache.common.loader.ParallelLibraryLoader;
 import me.whereareiam.attache.common.loader.SequentialLibraryLoader;
 import me.whereareiam.attache.common.logging.Logger;
+import me.whereareiam.attache.common.present.PresentLibraries;
 import me.whereareiam.attache.resolution.DependencyResolver;
 import me.whereareiam.attache.resolution.DependencyResolverFactory;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
@@ -28,7 +29,6 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
-import java.lang.reflect.Method;
 import java.net.*;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
@@ -117,6 +117,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	private final ArtifactDownloadCoordinator artifactDownloadCoordinator;
 	private final RelocationCoordinator relocationCoordinator;
 	private final TransformationCoordinator transformationCoordinator;
+	private final PresentLibraries presentLibraries;
 	private final LibraryBatchLoader libraryBatchLoader;
 	private final LibraryLoadMode libraryLoadMode;
 	private final ClasspathDescriptorLoader classpathDescriptorLoader = new ClasspathDescriptorLoader();
@@ -165,6 +166,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		this.artifactDownloadCoordinator = new ArtifactDownloadCoordinator(this, this.saveDirectory);
 		this.relocationCoordinator = new RelocationCoordinator(this, this.saveDirectory);
 		this.transformationCoordinator = new TransformationCoordinator(this, this.saveDirectory);
+		this.presentLibraries = new PresentLibraries(this::getDescriptorClassLoader, this.logger);
 		this.libraryLoadMode = resolveLibraryLoadMode();
 		this.libraryBatchLoader = createLibraryBatchLoader(this.libraryLoadMode);
 		registerLibraryAdapter(LibraryRequest.class, request -> request);
@@ -372,129 +374,16 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		return adapter.adapt(library);
 	}
 
+	/**
+	 * Finds out why a library needs no loading: the application's class loader already provides a copy, and none of the
+	 * library's relocations renames anything in that copy.
+	 *
+	 * @param request the library to look for
+	 * @return the reason to skip the library, or null if it is to be loaded
+	 */
 	@Nullable
 	public String findSkipReason(@NotNull LibraryRequest request) {
-		String mavenMetadata = findPresentMavenMetadata(request);
-		if (mavenMetadata != null) {
-			return "maven metadata present: " + mavenMetadata;
-		}
-
-		String classpathJar = findPresentClasspathJar(request);
-		if (classpathJar != null) {
-			return "classpath jar present: " + classpathJar;
-		}
-
-		return null;
-	}
-
-	@Nullable
-	private String findPresentMavenMetadata(@NotNull LibraryRequest request) {
-		if (!request.isSkipIfPresent() || request.hasRelocations()) {
-			return null;
-		}
-
-		String groupId = LibraryHelper.replaceWithDots(request.getGroupId());
-		String artifactId = LibraryHelper.replaceWithDots(request.getArtifactId());
-		String resource = "META-INF/maven/" + groupId + "/" + artifactId + "/pom.properties";
-
-		ClassLoader classLoader = getDescriptorClassLoader();
-		return isResourcePresent(classLoader, resource) ? resource : null;
-	}
-
-	@Nullable
-	private String findPresentClasspathJar(@NotNull LibraryRequest request) {
-		if (!request.isSkipIfPresent() || request.hasRelocations())
-			return null;
-
-		String fileName = buildExpectedJarName(request);
-		if (fileName == null)
-			return null;
-
-		ClassLoader classLoader = getDescriptorClassLoader();
-		String jarPath = findMatchingJarPath(classLoader, fileName);
-		if (jarPath != null)
-			return jarPath;
-
-		String classPath = System.getProperty("java.class.path");
-		if (classPath == null || classPath.isBlank())
-			return null;
-
-		for (String entry : classPath.split(File.pathSeparator))
-			if (entry.endsWith(fileName))
-				return entry;
-
-		return null;
-	}
-
-	@Nullable
-	private String buildExpectedJarName(@NotNull LibraryRequest request) {
-		String artifactId = LibraryHelper.replaceWithDots(request.getArtifactId());
-		String version = LibraryHelper.replaceWithDots(request.getVersion());
-		if (artifactId.isBlank() || version.isBlank())
-			return null;
-
-		StringBuilder name = new StringBuilder(artifactId).append('-').append(version);
-		if (request.hasClassifier()) name.append('-').append(request.getClassifier());
-
-		return name.append(".jar").toString();
-	}
-
-	@Nullable
-	private String findMatchingJarPath(@Nullable ClassLoader classLoader, @NotNull String fileName) {
-		if (classLoader == null) return null;
-
-		for (ClassLoader current = classLoader; current != null; current = current.getParent()) {
-			if (current instanceof URLClassLoader urlClassLoader) {
-				String found = matchJarUrl(urlClassLoader.getURLs(), fileName);
-				if (found != null) return found;
-			}
-
-			URL[] urls = reflectUrls(current);
-			String found = matchJarUrl(urls, fileName);
-			if (found != null) return found;
-		}
-
-		return null;
-	}
-
-	@Nullable
-	private String matchJarUrl(@Nullable URL[] urls, @NotNull String fileName) {
-		if (urls == null) return null;
-
-		for (URL url : urls) {
-			if (url == null)
-				continue;
-
-			String path = url.getPath();
-			if (path != null && path.endsWith(fileName))
-				return path;
-		}
-
-		return null;
-	}
-
-	@Nullable
-	private URL[] reflectUrls(@NotNull ClassLoader classLoader) {
-		try {
-			Method method = classLoader.getClass().getMethod("getURLs");
-			Object result = method.invoke(classLoader);
-
-			return (URL[]) result;
-		} catch (ReflectiveOperationException | ClassCastException ignored) {
-			return null;
-		}
-	}
-
-	private boolean isResourcePresent(@Nullable ClassLoader classLoader, @NotNull String resource) {
-		String normalized = resource.startsWith("/") ? resource.substring(1) : resource;
-		if (classLoader != null) {
-			for (ClassLoader current = classLoader; current != null; current = current.getParent()) {
-				if (current.getResource(normalized) != null)
-					return true;
-			}
-		}
-
-		return ClassLoader.getSystemResource(normalized) != null;
+		return presentLibraries.findUsable(request);
 	}
 
 	public void logSkippedLibrary(@NotNull LibraryRequest request, @NotNull String reason) {

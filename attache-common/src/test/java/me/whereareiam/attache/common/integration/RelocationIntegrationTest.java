@@ -4,6 +4,9 @@ import me.whereareiam.attache.LoggingHelper;
 import me.whereareiam.attache.common.BaseLibraryManager;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
+import me.whereareiam.attache.resolution.DependencyResolver;
+import me.whereareiam.attache.resolution.model.ResolvedArtifact;
+import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import me.whereareiam.attache.type.Level;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.AfterEach;
@@ -15,8 +18,12 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.StreamSupport;
@@ -246,6 +253,45 @@ class RelocationIntegrationTest {
 		}
 	}
 
+	@Test
+	void testLoadsFromTheServerOnlyWhatNoRelocationTouches() throws Exception {
+		LibraryRequest text = relocatedCommonsText();
+		LibraryRequest lang = text.toBuilder().artifactId("commons-lang3").version("3.12.0").build();
+
+		try (URLClassLoader server = serverWith(text, lang)) {
+			libraryManager.descriptorClassLoader = server;
+			libraryManager.loadLibraries(text, lang);
+		}
+
+		assertEquals(List.of("commons-text"), libraryManager.loadedArtifacts());
+	}
+
+	@Test
+	void testTakesTransitiveDependenciesFromTheServer() throws Exception {
+		LibraryRequest text = relocatedCommonsText().toBuilder().resolveTransitiveDependencies(true).build();
+		LibraryRequest lang = LibraryRequest.builder().groupId(TEST_GROUP_ID).artifactId("commons-lang3").version("3.12.0").build();
+
+		try (URLClassLoader server = serverWith(text, lang)) {
+			libraryManager.descriptorClassLoader = server;
+			libraryManager.dependency = ResolvedArtifact.builder()
+					.groupId(TEST_GROUP_ID).artifactId("commons-lang3").version("3.12.0").baseVersion("3.12.0")
+					.file(tempDir.resolve("never-read.jar"))
+					.build();
+			libraryManager.loadLibraries(text);
+		}
+
+		assertEquals(List.of("commons-text"), libraryManager.loadedArtifacts());
+	}
+
+	private URLClassLoader serverWith(LibraryRequest... libraries) throws Exception {
+		List<URL> jars = new ArrayList<>();
+		for (LibraryRequest library : libraries) {
+			jars.add(libraryManager.downloadLibrary(library.toBuilder().clearRelocations().build()).toUri().toURL());
+		}
+
+		return new URLClassLoader(jars.toArray(URL[]::new), null);
+	}
+
 	private static LibraryRequest relocatedCommonsText() {
 		return LibraryRequest.builder()
 				.groupId(TEST_GROUP_ID)
@@ -263,15 +309,21 @@ class RelocationIntegrationTest {
 	 * Test implementation of BaseLibraryManager for integration testing.
 	 */
 	private static class TestLibraryManager extends BaseLibraryManager {
+		private final List<LibraryRequest> loaded = new ArrayList<>();
 		private ClassLoader descriptorClassLoader;
+		private ResolvedArtifact dependency;
 
 		public TestLibraryManager(Path tempDir) {
-			super(new TestLoggingHelper(), tempDir, "lib");
+			super(new TestLoggingHelper(), tempDir, "lib", manager -> new SingleDependencyResolver((TestLibraryManager) manager));
+		}
+
+		private List<String> loadedArtifacts() {
+			return loaded.stream().map(LibraryRequest::getArtifactId).toList();
 		}
 
 		@Override
 		protected void addToClasspath(@NotNull LibraryRequest library, @NotNull Path file) {
-			// No-op for testing
+			loaded.add(library);
 		}
 
 		@Override
@@ -281,6 +333,30 @@ class RelocationIntegrationTest {
 
 		public void closeAllClassLoaders() {
 			close();
+		}
+	}
+
+	/**
+	 * Resolves every library to the one dependency its manager names.
+	 */
+	private record SingleDependencyResolver(@NotNull TestLibraryManager manager) implements DependencyResolver {
+		@Override
+		public @NotNull Collection<ResolvedArtifact> resolve(@NotNull LibraryRequest library, @NotNull Collection<String> repositories) {
+			return List.of(manager.dependency);
+		}
+
+		@Override
+		public @NotNull List<ResolvedDependency> resolve(@NotNull List<LibraryRequest> libraries, @NotNull Collection<String> repositories) {
+			return List.of();
+		}
+
+		@Override
+		public @NotNull Comparator<String> versionOrder() {
+			return Comparator.naturalOrder();
+		}
+
+		@Override
+		public void close() {
 		}
 	}
 
