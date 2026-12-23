@@ -39,6 +39,11 @@ public class AttacheDescriptorLibrary {
 	private String loader;
 	private boolean resolveTransitiveDependencies;
 	private String group;
+	/**
+	 * Whether the build took this library from the local Maven repository of its machine. The machine that loads the
+	 * library then asks its own local Maven repository before any other.
+	 */
+	private boolean mavenLocal;
 
 	@NotNull
 	public LibraryRequest toLibraryRequest() {
@@ -46,6 +51,7 @@ public class AttacheDescriptorLibrary {
 				.groupId(Objects.requireNonNull(groupId, "groupId"))
 				.artifactId(Objects.requireNonNull(artifactId, "artifactId"))
 				.version(Objects.requireNonNull(version, "version"))
+				.mavenLocal(mavenLocal)
 				.skipIfPresent(skipIfPresent)
 				.isolated(isolated)
 				.loader(loader)
@@ -84,7 +90,8 @@ public class AttacheDescriptorLibrary {
 	}
 
 	/**
-	 * Compares the definition of two entries, ignoring the group each one belongs to.
+	 * Compares the definition of two entries, ignoring the group each one belongs to and whether its build took the
+	 * library from a local Maven repository.
 	 *
 	 * @param other the entry to compare with
 	 * @return true if both entries describe the same library in the same way

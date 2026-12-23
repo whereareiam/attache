@@ -166,6 +166,32 @@ attache {
 }
 ```
 
+`mavenLocal()` lets a server on your own machine load libraries you published only there, for example with
+`publishToMavenLocal`. Gradle has to look there too:
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        mavenLocal()
+        mavenCentral()
+    }
+}
+```
+
+The descriptor marks each library Gradle took from the local Maven repository and names no folder. A server looks for a
+marked library in the local Maven repository of the machine it runs on first, then in the other repositories; it does
+not look there for the other libraries. A jar built where nothing is published locally, such as on a build server, has
+no marks, so its libraries come from the other repositories on every machine.
+
+Both while building and on the server, Attache takes the folder named by the system property `maven.repo.local` as the
+local Maven repository, otherwise `~/.m2/repository`. If you build with `-Dmaven.repo.local=...`, start the server with
+the same option. Attache does not read Maven's `settings.xml`, so a library Gradle took from a folder set there is not
+marked.
+
+A server keeps the jars it has loaded. After publishing the same version again, delete the server's copy from Attache's
+save directory, or use a `-SNAPSHOT` version, which a server fetches at every start.
+
 The plugin writes one descriptor fragment per Gradle project to a path derived from the project's directory relative to the repository root:
 
 ```text
@@ -402,7 +428,12 @@ libraryManager.addRepository("https://repo.example.com/maven/");
 libraryManager.addMavenLocal();
 ```
 
-`addMavenLocal()` honors the `maven.repo.local` system property first and otherwise uses `~/.m2/repository`.
+`addMavenLocal()` makes the manager look for every library in the local Maven repository of the machine the application
+runs on. It honors the `maven.repo.local` system property first and otherwise uses `~/.m2/repository`.
+
+To look there for one library only, set `mavenLocal(true)` on its `LibraryRequest`: the local Maven repository is then
+asked for that library before every other one. If the [Gradle plugin](#gradle-plugin) declares your libraries, its
+`mavenLocal()` does this for the libraries the build took from there.
 
 #### Isolated Class Loading
 

@@ -1,6 +1,5 @@
 package me.whereareiam.attache.launcher;
 
-import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.LibraryManager;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
@@ -58,15 +57,14 @@ final class IsolatedDependencyResolver implements DependencyResolver {
 
 	private @NotNull LibraryRequest resolverRequest(@NotNull String apiRoot) throws IOException {
 		Properties metadata = resolverMetadata();
-		LibraryRequest request = LibraryHelper.normalize(LibraryRequest.builder()
+		var builder = LibraryRequest.builder()
 				.groupId("me{}whereareiam")
 				.artifactId("attache-resolver")
 				.version(metadata.getProperty("version"))
 				.checksum(HexFormat.of().parseHex(metadata.getProperty("sha256")))
-				.fallbackRepository("https://registry.whereareiam.me/maven/packages/")
-				.build());
+				.mavenLocal(true)
+				.fallbackRepository("https://registry.whereareiam.me/maven/packages/");
 
-		var builder = request.toBuilder().url(Repositories.mavenLocal() + LibraryHelper.getPath(request));
 		String originalRoot = LibraryHelper.replaceWithDots("me{}whereareiam{}attache");
 		if (!originalRoot.equals(apiRoot))
 			builder.relocation(RelocationRule.builder()

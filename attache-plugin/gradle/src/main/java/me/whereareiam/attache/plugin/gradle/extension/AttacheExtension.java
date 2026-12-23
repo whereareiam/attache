@@ -1,6 +1,5 @@
 package me.whereareiam.attache.plugin.gradle.extension;
 
-import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.plugin.gradle.AttacheNotation;
 import me.whereareiam.attache.plugin.gradle.model.AttacheLibraryMetadata;
 import me.whereareiam.attache.plugin.gradle.model.DescriptorRelocation;
@@ -30,6 +29,7 @@ public class AttacheExtension {
 	private final Property<Boolean> transitive;
 	private final Property<Boolean> addMavenCentral;
 	private final Property<Boolean> librariesOnTestRuntime;
+	private final Property<Boolean> mavenLocal;
 	private final SetProperty<String> repositories;
 	private final ListProperty<DescriptorRelocation> relocations;
 	private final Map<String, AttacheLibraryMetadata> libraries = new LinkedHashMap<>();
@@ -45,6 +45,7 @@ public class AttacheExtension {
 		this.transitive = objects.property(Boolean.class);
 		this.addMavenCentral = objects.property(Boolean.class);
 		this.librariesOnTestRuntime = objects.property(Boolean.class).convention(true);
+		this.mavenLocal = objects.property(Boolean.class);
 		this.repositories = objects.setProperty(String.class);
 		this.relocations = objects.listProperty(DescriptorRelocation.class).convention(Collections.emptyList());
 		this.groups = objects.domainObjectContainer(AttacheGroup.class, name -> new AttacheGroup(objects, name, this));
@@ -52,11 +53,13 @@ public class AttacheExtension {
 		if (inheritedDefaults != null) {
 			this.transitive.convention(inheritedDefaults.getTransitive());
 			this.addMavenCentral.convention(inheritedDefaults.getAddMavenCentral());
+			this.mavenLocal.convention(inheritedDefaults.getMavenLocal());
 			this.repositories.convention(Collections.emptySet());
 			this.repositories.addAll(inheritedDefaults.getRepositories());
 		} else {
 			this.transitive.convention(false);
 			this.addMavenCentral.convention(true);
+			this.mavenLocal.convention(false);
 			this.repositories.convention(Collections.emptySet());
 		}
 	}
@@ -93,8 +96,25 @@ public class AttacheExtension {
 		repositories.add(repository);
 	}
 
+	/**
+	 * Lets the application find the libraries that are published only locally: the descriptor marks every library Gradle
+	 * takes from the local Maven repository of the machine that builds, and a machine that loads a marked library looks
+	 * for it in its own local Maven repository first. A library Gradle takes from elsewhere is not marked, so a build
+	 * marks nothing when its local repository is empty or Gradle does not look there.
+	 */
 	public void mavenLocal() {
-		repositories.add(Repositories.mavenLocal());
+		mavenLocal.set(true);
+	}
+
+	/**
+	 * Whether the descriptor marks the libraries Gradle takes from the local Maven repository; {@code false} by default.
+	 *
+	 * @return whether they are marked
+	 * @see #mavenLocal()
+	 */
+	@NotNull
+	public Property<Boolean> getMavenLocal() {
+		return mavenLocal;
 	}
 
 	/**

@@ -1,6 +1,5 @@
 package me.whereareiam.attache.plugin.gradle;
 
-import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.descriptor.AttacheDescriptorCodec;
 import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
 import org.gradle.testkit.runner.BuildResult;
@@ -508,53 +507,52 @@ class AttachePluginFunctionalTest {
 	}
 
 	@Test
-	void addsMavenLocalRepositoryToDescriptor() throws Exception {
-		Path localRepository = tempDir.resolve("custom-m2/repository");
+	void marksOnlyTheLibrariesGradleTookFromMavenLocal() throws Exception {
+		writeMavenLocalFixture("mavenLocal()");
+		publishLibrary("registry", "published");
+		publishLibrary("local", "in-development");
 
-		writeFile("settings.gradle.kts", """
-				rootProject.name = "fixture"
-				
-				dependencyResolutionManagement {
-				    repositories {
-				        mavenCentral()
-				    }
-				
-				    versionCatalogs {
-				        create("libs") {
-				            library("gson", "com.google.code.gson:gson:2.13.2")
-				        }
-				    }
-				}
-				""");
+		String xml = descriptorWithMavenLocal("local");
 
-		writeFile("build.gradle.kts", """
-				import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension
-				
-				plugins {
-				    `java-library`
-				    id("me.whereareiam.attache")
-				}
-				
-				dependencies {
-				    attache(libs.gson)
-				}
-				
-				extensions.configure<AttacheExtension>("attache") {
-				    mavenLocal()
-				}
-				""");
+		assertTrue(libraryBlock(xml, "in-development").contains("maven-local=\"true\""));
+		assertFalse(libraryBlock(xml, "published").contains("maven-local"));
+	}
 
-		BuildResult result = GradleRunner.create()
-				.withProjectDir(tempDir.toFile())
-				.withPluginClasspath()
-				.withArguments("generateAttacheDescriptor", "-Dmaven.repo.local=" + localRepository)
-				.build();
+	@Test
+	void writesTheSameDescriptorWithEveryLocalRepository() throws Exception {
+		writeMavenLocalFixture("mavenLocal()");
+		publishLibrary("registry", "published");
+		publishLibrary("first", "in-development");
+		publishLibrary("second", "in-development");
 
-		assertEquals(SUCCESS, result.task(":generateAttacheDescriptor").getOutcome());
+		String first = descriptorWithMavenLocal("first");
+		String second = descriptorWithMavenLocal("second");
 
-		Path descriptor = tempDir.resolve("build/generated/resources/attache/META-INF/attache/fixture/attache.xml");
-		String xml = Files.readString(descriptor);
-		assertTrue(xml.contains("<repository>" + Repositories.mavenLocal(localRepository) + "</repository>"));
+		assertEquals(first, second);
+		assertFalse(first.contains("file:"));
+	}
+
+	@Test
+	void marksNothingWhenGradleTookNothingFromMavenLocal() throws Exception {
+		publishLibrary("registry", "published");
+		publishLibrary("registry", "in-development");
+
+		writeMavenLocalFixture("mavenLocal()");
+		String withSetting = descriptorWithMavenLocal("empty");
+		writeMavenLocalFixture("");
+		String withoutSetting = descriptorWithMavenLocal("empty");
+
+		assertFalse(withSetting.contains("maven-local"));
+		assertEquals(withoutSetting, withSetting);
+	}
+
+	@Test
+	void marksNothingWithoutTheSetting() throws Exception {
+		writeMavenLocalFixture("");
+		publishLibrary("registry", "published");
+		publishLibrary("local", "in-development");
+
+		assertFalse(descriptorWithMavenLocal("local").contains("maven-local"));
 	}
 
 	@Test
@@ -733,6 +731,66 @@ class AttachePluginFunctionalTest {
 		// The root's transitive default reaches commons-lang3 through commons-text; the module's override keeps slf4j-api out.
 		assertTrue(xml.contains("artifact-id=\"commons-lang3\" version=\"3.14.0\""));
 		assertFalse(xml.contains("artifact-id=\"slf4j-api\""));
+	}
+
+	/** A module that takes the setting from the root project and its libraries from the local repository or the registry. */
+	private void writeMavenLocalFixture(String setting) throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+				include(":module")
+				
+				dependencyResolutionManagement {
+				    repositories {
+				        mavenLocal()
+				        maven(rootDir.resolve("registry"))
+				    }
+				}
+				""");
+		writeFile("build.gradle.kts", """
+				plugins {
+				    id("me.whereareiam.attache")
+				}
+				
+				attache {
+				    %s
+				}
+				""".formatted(setting));
+		writeFile("module/build.gradle.kts", """
+				plugins {
+				    java
+				    id("me.whereareiam.attache")
+				}
+				
+				dependencies {
+				    attache("example.test:published:1.0.0")
+				    attache("example.test:in-development:1.0.0")
+				}
+				""");
+	}
+
+	/** Publishes a library into a Maven repository in a folder of the fixture. */
+	private void publishLibrary(String repository, String artifactId) throws Exception {
+		String path = repository + "/example/test/" + artifactId + "/1.0.0/" + artifactId + "-1.0.0";
+		writeFile(path + ".pom", """
+				<project>
+				  <modelVersion>4.0.0</modelVersion>
+				  <groupId>example.test</groupId>
+				  <artifactId>%s</artifactId>
+				  <version>1.0.0</version>
+				</project>
+				""".formatted(artifactId));
+		writeFile(path + ".jar", artifactId);
+	}
+
+	/** The module's descriptor, built with a folder of the fixture as the machine's local Maven repository. */
+	private String descriptorWithMavenLocal(String repository) throws Exception {
+		GradleRunner.create()
+				.withProjectDir(tempDir.toFile())
+				.withPluginClasspath()
+				.withArguments(":module:generateAttacheDescriptor", "-Dmaven.repo.local=" + tempDir.resolve(repository))
+				.build();
+
+		return Files.readString(tempDir.resolve("module/build/generated/resources/attache/META-INF/attache/module/attache.xml"));
 	}
 
 	private void writeFile(String relativePath, String content) throws Exception {

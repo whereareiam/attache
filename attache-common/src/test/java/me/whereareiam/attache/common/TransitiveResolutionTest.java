@@ -1,6 +1,7 @@
 package me.whereareiam.attache.common;
 
 import me.whereareiam.attache.LoggingHelper;
+import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
 import me.whereareiam.attache.resolution.DependencyResolver;
@@ -93,6 +94,21 @@ class TransitiveResolutionTest {
 			), requests.stream().map(TransitiveResolutionTest::describe).toList());
 			assertTrue(requests.stream().noneMatch(LibraryRequest::isResolveTransitiveDependencies));
 			assertEquals(List.of("relocated", "plain"), resolver.libraries.stream().map(LibraryRequest::getArtifactId).toList());
+		}
+	}
+
+	@Test
+	void asksMavenLocalFirstWhenOneLibraryOfAGraphAsksForIt() {
+		LibraryRequest published = LibraryRequest.builder().groupId("test").artifactId("published").version("1")
+				.resolveTransitiveDependencies(true).build();
+		LibraryRequest inDevelopment = published.toBuilder().artifactId("in-development").mavenLocal(true).build();
+		FakeResolver resolver = new FakeResolver(directory.resolve("dependency.jar"));
+
+		try (Manager manager = new Manager(directory, owner -> resolver)) {
+			manager.addRepository("https://example.invalid/");
+			manager.resolveDependencyGraph(List.of(published, inDevelopment));
+
+			assertEquals(List.of(Repositories.mavenLocal(), "https://example.invalid/"), List.copyOf(resolver.repositories));
 		}
 	}
 

@@ -5,7 +5,6 @@ import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -21,7 +20,8 @@ import java.util.TreeSet;
  * <p>
  * Each library appears once, with the groups that declare it. A library declared outside any group
  * belongs to the default group, which {@code loadDescriptors()} loads. The relocations a fragment declares for all
- * libraries apply to the libraries of every fragment.
+ * libraries apply to the libraries of every fragment. A library that any fragment's build took from its local Maven
+ * repository is looked for in the local repository of this machine first.
  */
 public final class DescriptorCatalog {
 	private final boolean addMavenCentral;
@@ -74,7 +74,7 @@ public final class DescriptorCatalog {
 				Entry existing = entries.get(key);
 				if (existing == null) {
 					Entry entry = new Entry(library, loaded.location());
-					entry.include(library.getGroup());
+					entry.include(library);
 					entries.put(key, entry);
 					continue;
 				}
@@ -83,7 +83,7 @@ public final class DescriptorCatalog {
 					throw new IllegalStateException("Conflicting Attache descriptor definitions for " + key
 							+ " in " + existing.location + " and " + loaded.location());
 				}
-				existing.include(library.getGroup());
+				existing.include(library);
 			}
 		}
 
@@ -187,9 +187,9 @@ public final class DescriptorCatalog {
 	}
 
 	private static final class Entry {
-		private final AttacheDescriptorLibrary library;
 		private final String location;
 		private final Set<String> groups = new LinkedHashSet<>();
+		private AttacheDescriptorLibrary library;
 		private boolean inDefaultGroup;
 
 		private Entry(@NotNull AttacheDescriptorLibrary library, @NotNull String location) {
@@ -197,13 +197,16 @@ public final class DescriptorCatalog {
 			this.location = location;
 		}
 
-		private void include(@Nullable String group) {
-			if (group == null) {
+		/** Adds a fragment's entry of this library. An entry marked {@code maven-local} represents all of them. */
+		private void include(@NotNull AttacheDescriptorLibrary declared) {
+			if (declared.isMavenLocal()) library = declared;
+
+			if (declared.getGroup() == null) {
 				inDefaultGroup = true;
 				return;
 			}
 
-			groups.add(group);
+			groups.add(declared.getGroup());
 		}
 	}
 }
