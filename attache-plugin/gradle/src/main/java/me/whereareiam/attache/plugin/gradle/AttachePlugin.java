@@ -9,14 +9,17 @@ import org.gradle.api.artifacts.Dependency;
 import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.tasks.SourceSetContainer;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
 /**
- * Gradle plugin entry point for Attache descriptor generation.
+ * Gradle plugin entry point for Attache descriptor generation. Every project that declares libraries applies it.
+ * <p>
+ * A root project that applies it too shares its settings: what it sets for {@code transitive}, {@code addMavenCentral},
+ * {@code mavenLocal} and {@code repositories} is the default of every subproject that applies the plugin.
  */
 public class AttachePlugin implements Plugin<Project> {
+	public static final String PLUGIN_ID = "me.whereareiam.attache";
 	public static final String ATTACHE_EXTENSION = "attache";
 	public static final String ATTACHE_CONFIGURATION = "attache";
 	public static final String ATTACHE_API_CONFIGURATION = "attacheApi";
@@ -26,8 +29,8 @@ public class AttachePlugin implements Plugin<Project> {
 
 	@Override
 	public void apply(Project project) {
-		AttacheExtension rootDefaults = rootDefaults(project);
-		AttacheExtension extension = attacheExtension(project, rootDefaults);
+		AttacheExtension extension = project.getExtensions().create(ATTACHE_EXTENSION, AttacheExtension.class);
+		inheritRootSettings(project, extension);
 
 		Configuration attacheApi = project.getConfigurations().create(ATTACHE_API_CONFIGURATION, configuration -> {
 			configuration.setCanBeConsumed(false);
@@ -125,36 +128,22 @@ public class AttachePlugin implements Plugin<Project> {
 		return name.toString();
 	}
 
-	@NotNull
-	private static AttacheExtension attacheExtension(@NotNull Project project, @Nullable AttacheExtension inheritedDefaults) {
-		AttacheExtension existing = project.getExtensions().findByType(AttacheExtension.class);
-		if (existing != null) {
-			return existing;
-		}
+	/**
+	 * Makes the root project's settings the defaults of a subproject's, as soon as the root project applies the plugin
+	 * itself. Subprojects then use the classes the root project loaded, so they know its extension. A root project without
+	 * the plugin is left alone: Gradle loads the plugin once for each set of plugins its subprojects apply, so an extension
+	 * that one of them puts there is foreign to the next.
+	 */
+	private static void inheritRootSettings(@NotNull Project project, @NotNull AttacheExtension extension) {
+		Project root = project.getRootProject();
+		if (project == root) return;
 
-		if (inheritedDefaults != null && project != project.getRootProject()) {
-			return project.getExtensions().create(
-					ATTACHE_EXTENSION,
-					AttacheExtension.class,
-					project.getObjects(),
-					inheritedDefaults
-			);
-		}
-
-		return project.getExtensions().create(
-				ATTACHE_EXTENSION,
-				AttacheExtension.class,
-				project.getObjects()
-		);
-	}
-
-	@NotNull
-	private static AttacheExtension rootDefaults(@NotNull Project project) {
-		Project rootProject = project.getRootProject();
-		if (project == rootProject) {
-			return attacheExtension(rootProject, null);
-		}
-
-		return attacheExtension(rootProject, null);
+		root.getPluginManager().withPlugin(PLUGIN_ID, unused -> {
+			AttacheExtension shared = root.getExtensions().getByType(AttacheExtension.class);
+			extension.getTransitive().convention(shared.getTransitive());
+			extension.getAddMavenCentral().convention(shared.getAddMavenCentral());
+			extension.getMavenLocal().convention(shared.getMavenLocal());
+			extension.getRepositories().addAll(shared.getRepositories());
+		});
 	}
 }

@@ -203,6 +203,23 @@ marked.
 A server keeps the jars it has loaded. After publishing the same version again, delete the server's copy from Attache's
 save directory, or use a `-SNAPSHOT` version, which a server fetches at every start.
 
+In a build with several projects, apply the plugin in each project that declares libraries. To share settings between
+them, apply it in the root project too: what the root project sets for `transitive`, `addMavenCentral`, `mavenLocal()`
+and `repository(...)` is the default of every subproject that applies the plugin. A subproject can set its own values,
+and its repositories are added to the shared ones. Only these four settings are shared.
+
+```kotlin
+// build.gradle.kts of the root project
+plugins {
+    id("me.whereareiam.attache") version "VERSION"
+}
+
+attache {
+    transitive.set(true)
+    repository("https://maven.whereareiam.me/release")
+}
+```
+
 The plugin writes one descriptor fragment per Gradle project to a path derived from the project's directory relative to the repository root:
 
 ```text

@@ -13,7 +13,6 @@ import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderConvertible;
 import org.gradle.api.provider.SetProperty;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 
 import javax.inject.Inject;
 import java.util.Collections;
@@ -37,31 +36,14 @@ public class AttacheExtension {
 
 	@Inject
 	public AttacheExtension(@NotNull ObjectFactory objects) {
-		this(objects, null);
-	}
-
-	public AttacheExtension(@NotNull ObjectFactory objects, @Nullable AttacheExtension inheritedDefaults) {
 		this.objects = Objects.requireNonNull(objects, "objects");
-		this.transitive = objects.property(Boolean.class);
-		this.addMavenCentral = objects.property(Boolean.class);
+		this.transitive = objects.property(Boolean.class).convention(false);
+		this.addMavenCentral = objects.property(Boolean.class).convention(true);
 		this.librariesOnTestRuntime = objects.property(Boolean.class).convention(true);
-		this.mavenLocal = objects.property(Boolean.class);
-		this.repositories = objects.setProperty(String.class);
+		this.mavenLocal = objects.property(Boolean.class).convention(false);
+		this.repositories = objects.setProperty(String.class).convention(Collections.emptySet());
 		this.relocations = objects.listProperty(DescriptorRelocation.class).convention(Collections.emptyList());
 		this.groups = objects.domainObjectContainer(AttacheGroup.class, name -> new AttacheGroup(objects, name, this));
-
-		if (inheritedDefaults != null) {
-			this.transitive.convention(inheritedDefaults.getTransitive());
-			this.addMavenCentral.convention(inheritedDefaults.getAddMavenCentral());
-			this.mavenLocal.convention(inheritedDefaults.getMavenLocal());
-			this.repositories.convention(Collections.emptySet());
-			this.repositories.addAll(inheritedDefaults.getRepositories());
-		} else {
-			this.transitive.convention(false);
-			this.addMavenCentral.convention(true);
-			this.mavenLocal.convention(false);
-			this.repositories.convention(Collections.emptySet());
-		}
 	}
 
 	@NotNull
