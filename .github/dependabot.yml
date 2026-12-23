@@ -11,6 +11,7 @@ registries:
     type: maven-repository
     url: https://maven.neoforged.net/releases
 updates:
+  # Minor and patch updates arrive together in one pull request; every major update gets one of its own.
   - package-ecosystem: "gradle"
     directory: "/"
     registries:
@@ -38,6 +39,13 @@ updates:
       own-libraries:
         patterns:
           - "me.whereareiam*"
+      gradle-minor-and-patch:
+        # A group without patterns takes every library, so ours are left out here.
+        exclude-patterns:
+          - "me.whereareiam*"
+        update-types:
+          - "minor"
+          - "patch"
 
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -48,3 +56,8 @@ updates:
     open-pull-requests-limit: 5
     labels:
       - "dependencies"
+    groups:
+      actions-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
