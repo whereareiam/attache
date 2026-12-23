@@ -84,6 +84,20 @@ tasks.shadowJar {
 
 Attache can also generate runtime descriptor fragments directly from your build.
 
+Attache's Gradle plugins are published in the same repository as its modules. Gradle has to look there for plugins too:
+
+```kotlin
+// settings.gradle.kts
+pluginManagement {
+    repositories {
+        maven("https://maven.whereareiam.me/release")
+        gradlePluginPortal()
+    }
+}
+```
+
+Apply the plugin:
+
 ```gradle
 plugins {
     id("me.whereareiam.attache") version "VERSION"
@@ -167,15 +181,12 @@ attache {
 ```
 
 `mavenLocal()` lets a server on your own machine load libraries you published only there, for example with
-`publishToMavenLocal`. Gradle has to look there too:
+`publishToMavenLocal`. Gradle has to look there too, so add it where your build names its repositories:
 
 ```kotlin
-// settings.gradle.kts
-dependencyResolutionManagement {
-    repositories {
-        mavenLocal()
-        mavenCentral()
-    }
+repositories {
+    mavenLocal()
+    mavenCentral()
 }
 ```
 
@@ -318,7 +329,7 @@ out, at any version.
 
 ```kotlin
 // the mod's build: declare its libraries to Attache, nothing to shade or relocate
-plugins { id("me.whereareiam.attache") }
+plugins { id("me.whereareiam.attache") version "VERSION" }
 
 dependencies {
     attache(libs.guice)
@@ -549,7 +560,7 @@ The Gradle plugin `me.whereareiam.attache.bootstrap` builds the jar a server loa
 
 ```kotlin
 plugins {
-    id("me.whereareiam.attache.bootstrap")
+    id("me.whereareiam.attache.bootstrap") version "<version>"
 }
 
 dependencies {
