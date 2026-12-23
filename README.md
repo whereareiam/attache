@@ -72,10 +72,10 @@ dependencies {
 
 ```gradle
 plugins {
-    id("com.github.johnrengelman.shadow") version "8.1.1"
+    id("com.gradleup.shadow") version "9.3.0"
 }
 
-shadowJar {
+tasks.shadowJar {
     relocate("me.whereareiam.attache", "your.package.libs.attache")
 }
 ```
@@ -215,10 +215,10 @@ At runtime, Attache managers can scan `META-INF/attache/**/attache.xml`, merge a
 ### Basic Example (Standalone)
 
 ```java
-import me.whereareiam.attache.model.Library;
-import me.whereareiam.attache.Repositories;
-import me.whereareiam.attache.platform.standalone.StandaloneLibraryManager;
 import me.whereareiam.attache.common.logging.adapter.JDKLoggingHelper;
+import me.whereareiam.attache.model.LibraryRequest;
+import me.whereareiam.attache.model.RelocationRule;
+import me.whereareiam.attache.platform.standalone.StandaloneLibraryManager;
 
 import java.nio.file.Paths;
 import java.util.logging.Logger;
@@ -227,7 +227,7 @@ public class Example {
 	public static void main(String[] args) {
 		// Create library manager
 		StandaloneLibraryManager libraryManager = new StandaloneLibraryManager(
-				new JDKLogAdapter(Logger.getLogger("Attache")),
+				new JDKLoggingHelper(Logger.getLogger("Attache")),
 				Paths.get(".")
 		);
 
@@ -235,11 +235,14 @@ public class Example {
 		libraryManager.addMavenCentral();
 
 		// Define and load a library
-		Library library = Library.builder()
+		LibraryRequest library = LibraryRequest.builder()
 				.groupId("com{}google{}code{}gson")  // "{}" is replaced with "."
 				.artifactId("gson")
 				.version("2.10.1")
-				.relocate("com{}google{}gson", "your{}package{}libs{}gson")
+				.relocation(RelocationRule.builder()
+						.pattern("com{}google{}gson")
+						.relocatedPattern("your{}package{}libs{}gson")
+						.build())
 				.build();
 
 		// Load the library
@@ -251,9 +254,12 @@ public class Example {
 ### Paper Plugin Example
 
 ```java
-import me.whereareiam.attache.model.Library;
+import me.whereareiam.attache.model.LibraryRequest;
+import me.whereareiam.attache.model.RelocationRule;
 import me.whereareiam.attache.platform.paper.PaperLibraryManager;
 import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.HexFormat;
 
 public class MyPlugin extends JavaPlugin {
 	@Override
@@ -261,17 +267,20 @@ public class MyPlugin extends JavaPlugin {
 		// Create library manager
 		PaperLibraryManager libraryManager = new PaperLibraryManager(this);
 
-		// Add repositories
-		libraryManager.addMavenLocal();
+		// Add Maven Central
 		libraryManager.addMavenCentral();
 
 		// Load dependencies
-		Library library = Library.builder()
+		LibraryRequest library = LibraryRequest.builder()
 				.groupId("org{}slf4j")
 				.artifactId("slf4j-api")
 				.version("2.0.9")
-				.relocate("org{}slf4j", "your{}plugin{}libs{}slf4j")
-				.checksum("7a9b7c9d2c1a0e8a4b7f1c9d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6a7b8c9d0e1f")
+				.relocation(RelocationRule.builder()
+						.pattern("org{}slf4j")
+						.relocatedPattern("your{}plugin{}libs{}slf4j")
+						.build())
+				// The SHA-256 of the library's jar
+				.checksum(HexFormat.of().parseHex("0818930dc8d7debb403204611691da58e49d42c50b6ffcfdce02dadb7c3c2b6c"))
 				.build();
 
 		libraryManager.loadLibrary(library);
@@ -382,12 +391,13 @@ attache:
       artifactId: slf4j-api
       version: 2.0.16
       isolated: true
+      skipIfPresent: false # Spring Boot ships slf4j-api, so Attache would skip it otherwise
 ```
 
 Inject the managed `StandaloneLibraryManager` to add more libraries at runtime:
 
 ```java
-import me.whereareiam.attache.model.Library;
+import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.platform.standalone.StandaloneLibraryManager;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -404,7 +414,7 @@ class ExtraLibrariesLoader {
 	@EventListener(ApplicationReadyEvent.class)
 	public void loadExtra() {
 		attache.loadLibrary(
-				Library.builder()
+				LibraryRequest.builder()
 						.groupId("org{}apache{}commons")
 						.artifactId("commons-lang3")
 						.version("3.14.0")
@@ -438,19 +448,19 @@ asked for that library before every other one. If the [Gradle plugin](#gradle-pl
 #### Isolated Class Loading
 
 ```java
-Library library = Library.builder()
+LibraryRequest library = LibraryRequest.builder()
 		.groupId("com{}example")
 		.artifactId("library")
 		.version("1.0.0")
-		.isolatedLoad(true)
-		.loaderId("my-isolated-loader")
+		.isolated(true)
+		.loader("my-isolated-loader")
 		.build();
 ```
 
 #### Fallback Repositories
 
 ```java
-Library library = Library.builder()
+LibraryRequest library = LibraryRequest.builder()
 		.groupId("com{}example")
 		.artifactId("library")
 		.version("1.0.0")
@@ -560,6 +570,11 @@ main: me.whereareiam.attache.platform.bukkit.BukkitBootstrap
 
 ```java
 // src/main/java
+import me.whereareiam.attache.platform.bukkit.BukkitLibraryManager;
+import me.whereareiam.attache.platform.bukkit.BukkitPlugin;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.jetbrains.annotations.NotNull;
+
 public final class MyPlugin implements BukkitPlugin {
 	@Override
 	public void load(@NotNull JavaPlugin plugin, @NotNull BukkitLibraryManager libraries) {
