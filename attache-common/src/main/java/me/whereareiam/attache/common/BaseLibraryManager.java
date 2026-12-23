@@ -32,6 +32,7 @@ import java.lang.reflect.Method;
 import java.net.*;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -113,6 +114,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	 */
 	protected final Map<Class<?>, LibraryAdapter<?>> libraryAdapters = new LinkedHashMap<>();
 
+	private final HttpDownloader downloader = new HttpDownloader(USER_AGENT, Duration.ofSeconds(10), Duration.ofSeconds(30));
 	private final ArtifactDownloadCoordinator artifactDownloadCoordinator;
 	private final RelocationCoordinator relocationCoordinator;
 	private final TransformationCoordinator transformationCoordinator;
@@ -569,51 +571,19 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		};
 	}
 
+	/**
+	 * Asks one address for a library once.
+	 *
+	 * @param url the URL to the library jar
+	 * @return the jar, or why the address did not give it
+	 */
 	@NotNull
 	protected DownloadAttempt downloadLibraryAttempt(@NotNull String url) {
-		try {
-			URLConnection connection = java.net.URI.create(requireNonNull(url, "url")).toURL().openConnection();
+		DownloadAttempt attempt = downloader.download(url);
+		if (attempt.isSuccess() && verbosityMode == VerbosityMode.VERBOSE)
+			logger.info("Downloaded library " + url);
 
-			connection.setConnectTimeout(5000);
-			connection.setReadTimeout(5000);
-			connection.setRequestProperty("User-Agent", USER_AGENT);
-
-			if (connection instanceof HttpURLConnection httpConnection) {
-				int responseCode = httpConnection.getResponseCode();
-				if (responseCode >= HttpURLConnection.HTTP_BAD_REQUEST) {
-					return createHttpDownloadFailure(httpConnection, responseCode);
-				}
-			}
-
-			try (InputStream in = connection.getInputStream()) {
-				int len;
-				byte[] buf = new byte[8192];
-				ByteArrayOutputStream out = new ByteArrayOutputStream();
-
-				try {
-					while ((len = in.read(buf)) != -1) {
-						out.write(buf, 0, len);
-					}
-				} catch (SocketTimeoutException e) {
-					return DownloadAttempt.failure(Level.WARN, "Download timed out: " + connection.getURL(), false);
-				}
-
-				if (verbosityMode == VerbosityMode.VERBOSE)
-					logger.info("Downloaded library " + connection.getURL());
-
-				return DownloadAttempt.success(out.toByteArray());
-			}
-		} catch (MalformedURLException e) {
-			throw new IllegalArgumentException(e);
-		} catch (FileNotFoundException e) {
-			return DownloadAttempt.failure(Level.INFO, "File not found: " + url, true);
-		} catch (SocketTimeoutException e) {
-			return DownloadAttempt.failure(Level.WARN, "Download timed out: " + url, false);
-		} catch (UnknownHostException e) {
-			return DownloadAttempt.failure(Level.WARN, "Unknown host: " + url, false);
-		} catch (IOException e) {
-			return DownloadAttempt.failure(Level.WARN, "Download failed: " + url + " (" + e.getMessage() + ")", false);
-		}
+		return attempt;
 	}
 
 	/**
@@ -624,19 +594,6 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	 */
 	protected byte[] downloadLibraryBytes(@NotNull String url) {
 		return downloadLibraryAttempt(url).getBytes();
-	}
-
-	@NotNull
-	private DownloadAttempt createHttpDownloadFailure(@NotNull HttpURLConnection connection, int responseCode) throws IOException {
-		String url = connection.getURL().toString();
-		String responseMessage = connection.getResponseMessage();
-		String suffix = responseMessage == null || responseMessage.isBlank()
-				? ""
-				: " " + responseMessage;
-
-		return responseCode == HttpURLConnection.HTTP_NOT_FOUND
-				? DownloadAttempt.failure(Level.INFO, "File not found (" + responseCode + suffix + "): " + url, true)
-				: DownloadAttempt.failure(Level.WARN, "Download failed (" + responseCode + suffix + "): " + url, false);
 	}
 
 	@Override
@@ -1092,39 +1049,5 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		}
 
 		isolatedLibraries.clear();
-	}
-
-	public static final class DownloadAttempt {
-		private final byte[] bytes;
-		private final boolean notFound;
-
-		private DownloadAttempt(byte[] bytes, boolean notFound) {
-			this.bytes = bytes;
-			this.notFound = notFound;
-		}
-
-		@NotNull
-		public static DownloadAttempt success(byte @NotNull [] bytes) {
-			return new DownloadAttempt(requireNonNull(bytes, "bytes"), false);
-		}
-
-		@NotNull
-		public static DownloadAttempt failure(@NotNull Level level, @NotNull String message, boolean notFound) {
-			requireNonNull(level, "level");
-			requireNonNull(message, "message");
-			return new DownloadAttempt(null, notFound);
-		}
-
-		byte @Nullable [] getBytes() {
-			return bytes;
-		}
-
-		boolean isSuccess() {
-			return bytes != null;
-		}
-
-		boolean isNotFound() {
-			return notFound;
-		}
 	}
 }

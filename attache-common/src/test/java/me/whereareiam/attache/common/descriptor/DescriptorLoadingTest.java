@@ -2,6 +2,7 @@ package me.whereareiam.attache.common.descriptor;
 
 import me.whereareiam.attache.LoggingHelper;
 import me.whereareiam.attache.common.BaseLibraryManager;
+import me.whereareiam.attache.common.DownloadAttempt;
 import me.whereareiam.attache.descriptor.AttacheDescriptorCodec;
 import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
 import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;

@@ -19,6 +19,7 @@ Attache allows you to download, cache, relocate, and load dependencies at runtim
 - **Repository Management**: Support for Maven Central, Maven Local, custom repositories, and more
 - **Isolated Class Loading**: Load libraries in isolated class loaders when needed
 - **Checksum Verification**: Verify downloaded libraries with SHA-256 checksums
+- **Retried Downloads**: Ask the other repositories first, then try again after a timeout, a connection error or a failing server; a library that still fails names every address and its reason
 - **Older Javas**: Downgrade libraries, and the plugin itself through a bootstrap, for the Java running
 
 ## Installation

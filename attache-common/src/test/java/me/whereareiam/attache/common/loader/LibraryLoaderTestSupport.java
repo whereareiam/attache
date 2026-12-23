@@ -2,6 +2,7 @@ package me.whereareiam.attache.common.loader;
 
 import me.whereareiam.attache.LoggingHelper;
 import me.whereareiam.attache.common.BaseLibraryManager;
+import me.whereareiam.attache.common.DownloadAttempt;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.type.Level;
 import me.whereareiam.attache.type.LibraryLoadMode;

@@ -71,34 +71,6 @@ class DownloadLibraryBytesLoggingTest {
 	}
 
 	@Test
-	void doesNotLogTimeoutDuringProbe() throws Exception {
-		RecordingLoggingHelper loggingHelper = new RecordingLoggingHelper();
-		ExposedDownloadLibraryManager libraryManager = new ExposedDownloadLibraryManager(tempDir, loggingHelper);
-
-		server = HttpServer.create(new InetSocketAddress(0), 0);
-		server.createContext("/timeout", exchange -> {
-			try {
-				Thread.sleep(6000);
-				byte[] response = "late".getBytes();
-				exchange.sendResponseHeaders(200, response.length);
-				try (OutputStream out = exchange.getResponseBody()) {
-					out.write(response);
-				}
-			} catch (InterruptedException e) {
-				Thread.currentThread().interrupt();
-			} finally {
-				exchange.close();
-			}
-		});
-		server.start();
-
-		byte[] bytes = libraryManager.invokeDownloadLibraryBytes(url("/timeout"));
-
-		assertNull(bytes);
-		assertFalse(loggingHelper.contains(Level.WARN, "Download timed out:"));
-	}
-
-	@Test
 	void skips404NoiseWhenFallbackRepositorySucceeds() throws Exception {
 		RecordingLoggingHelper loggingHelper = new RecordingLoggingHelper();
 		ExposedDownloadLibraryManager libraryManager = new ExposedDownloadLibraryManager(tempDir, loggingHelper);

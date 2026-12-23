@@ -1,10 +1,12 @@
 package me.whereareiam.attache.common;
 
+import me.whereareiam.attache.common.DownloadAttempt.Failure;
 import me.whereareiam.attache.common.util.ArtifactIntegrity;
 import me.whereareiam.attache.common.util.LibraryHelper;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.type.VerbosityMode;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.net.URISyntaxException;
@@ -13,18 +15,25 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
 
 import static java.util.Objects.requireNonNull;
 
 final class ArtifactDownloadCoordinator {
+	private static final int ROUNDS = 3;
+	private static final Duration RETRY_PAUSE = Duration.ofSeconds(1);
+
 	private final BaseLibraryManager libraryManager;
 	private final Path saveDirectory;
 	private final ConcurrentMap<Path, CompletableFuture<Path>> inFlightDownloads = new ConcurrentHashMap<>();
@@ -76,39 +85,83 @@ final class ArtifactDownloadCoordinator {
 
 		Files.createDirectories(file.getParent());
 		Path out = Files.createTempFile(file.getParent(), file.getFileName().toString(), ".tmp");
-		List<BaseLibraryManager.DownloadAttempt> failures = new ArrayList<>();
 		try {
-			for (String url : urls) {
-				BaseLibraryManager.DownloadAttempt attempt = libraryManager.downloadLibraryAttempt(url);
-				if (!attempt.isSuccess()) {
-					failures.add(attempt);
-					continue;
-				}
-
-				byte[] bytes = attempt.getBytes();
-
-				if (md != null) {
-					byte[] checksum = md.digest(bytes);
-					if (!Arrays.equals(checksum, normalizedLibrary.getChecksum())) {
-						libraryManager.getLogger().warn("*** INVALID CHECKSUM ***");
-						libraryManager.getLogger().warn(" Library :  " + normalizedLibrary);
-						libraryManager.getLogger().warn(" URL :  " + url);
-						libraryManager.getLogger().warn(" Expected :  " + Base64.getEncoder().encodeToString(normalizedLibrary.getChecksum()));
-						libraryManager.getLogger().warn(" Actual :  " + Base64.getEncoder().encodeToString(checksum));
-						continue;
-					}
-				}
-
-				Files.write(out, bytes);
-				Files.move(out, file, StandardCopyOption.REPLACE_EXISTING);
-				return file;
-			}
+			Files.write(out, fetch(normalizedLibrary, urls, md));
+			Files.move(out, file, StandardCopyOption.REPLACE_EXISTING);
+			return file;
 		} finally {
 			Files.deleteIfExists(out);
 		}
+	}
 
-		logFailedResolution(normalizedLibrary, failures);
-		throw new RuntimeException("Failed to download library '" + normalizedLibrary + "'");
+	/**
+	 * Asks every address once before asking those that failed temporarily again, so a repository that has the library
+	 * is not kept waiting by the retries of one that fails.
+	 */
+	private byte @NotNull [] fetch(
+			@NotNull LibraryRequest library,
+			@NotNull Collection<String> urls,
+			@Nullable MessageDigest checksum
+	) {
+		Map<String, DownloadAttempt> failures = new LinkedHashMap<>();
+		Collection<String> remaining = urls;
+
+		for (int round = 1; ; round++) {
+			List<String> temporary = new ArrayList<>();
+			for (String url : remaining) {
+				DownloadAttempt attempt = verified(library, url, libraryManager.downloadLibraryAttempt(url), checksum);
+				if (attempt.isSuccess())
+					return attempt.getBytes();
+
+				failures.put(url, attempt);
+				if (attempt.isTemporary())
+					temporary.add(url);
+			}
+
+			if (temporary.isEmpty() || round == ROUNDS)
+				throw failedResolution(library, failures.values());
+
+			pauseBeforeRetry(round, temporary, failures);
+			remaining = temporary;
+		}
+	}
+
+	@NotNull
+	private DownloadAttempt verified(
+			@NotNull LibraryRequest library,
+			@NotNull String url,
+			@NotNull DownloadAttempt attempt,
+			@Nullable MessageDigest digest
+	) {
+		if (digest == null || !attempt.isSuccess())
+			return attempt;
+
+		byte[] checksum = digest.digest(attempt.getBytes());
+		if (Arrays.equals(checksum, library.getChecksum()))
+			return attempt;
+
+		String expected = Base64.getEncoder().encodeToString(library.getChecksum());
+		String actual = Base64.getEncoder().encodeToString(checksum);
+		libraryManager.getLogger().warn("*** INVALID CHECKSUM ***");
+		libraryManager.getLogger().warn(" Library :  " + library);
+		libraryManager.getLogger().warn(" URL :  " + url);
+		libraryManager.getLogger().warn(" Expected :  " + expected);
+		libraryManager.getLogger().warn(" Actual :  " + actual);
+		return DownloadAttempt.failure(Failure.PERMANENT,
+				"Invalid checksum: " + url + " (expected " + expected + ", got " + actual + ")");
+	}
+
+	private void pauseBeforeRetry(int round, @NotNull List<String> urls, @NotNull Map<String, DownloadAttempt> failures) {
+		if (libraryManager.getVerbosityMode() != VerbosityMode.QUIET)
+			for (String url : urls)
+				libraryManager.getLogger().warn(failures.get(url).getMessage() + "; trying again");
+
+		try {
+			Thread.sleep(RETRY_PAUSE.multipliedBy(round).toMillis());
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new RuntimeException("Interrupted while waiting to download again", e);
+		}
 	}
 
 	@NotNull
@@ -116,20 +169,20 @@ final class ArtifactDownloadCoordinator {
 		return libraryManager.awaitFuture(future, "Interrupted while waiting for library download");
 	}
 
-	private void logFailedResolution(
-			@NotNull LibraryRequest normalizedLibrary,
-			@NotNull List<BaseLibraryManager.DownloadAttempt> failures
+	@NotNull
+	private RuntimeException failedResolution(
+			@NotNull LibraryRequest library,
+			@NotNull Collection<DownloadAttempt> failures
 	) {
-		if (libraryManager.getVerbosityMode() == VerbosityMode.QUIET || failures.isEmpty()) {
-			return;
+		String reasons = failures.stream().map(DownloadAttempt::getMessage).collect(Collectors.joining("; "));
+
+		if (libraryManager.getVerbosityMode() != VerbosityMode.QUIET) {
+			if (failures.stream().allMatch(DownloadAttempt::isNotFound))
+				libraryManager.getLogger().info("Library not found in configured repositories: " + library);
+			else
+				libraryManager.getLogger().warn("Failed to resolve library from configured repositories: " + library + ": " + reasons);
 		}
 
-		boolean allNotFound = failures.stream().allMatch(BaseLibraryManager.DownloadAttempt::isNotFound);
-		if (allNotFound) {
-			libraryManager.getLogger().info("Library not found in configured repositories: " + normalizedLibrary);
-			return;
-		}
-
-		libraryManager.getLogger().warn("Failed to resolve library from configured repositories: " + normalizedLibrary);
+		return new RuntimeException("Failed to download library '" + library + "': " + reasons);
 	}
 }
