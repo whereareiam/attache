@@ -17,7 +17,7 @@ bukkit = "26.1.2-R0.1-SNAPSHOT"
 paper = "26.1.2.build.63-stable"
 velocity = "3.4.0-SNAPSHOT"
 # NeoForge 21.1 (Minecraft 1.21.1): the oldest mod loader the NeoForge locator runs on, whose locator API every later one keeps
-fancymodloader = "4.0.45"
+fancymodloader = "47.2.3"
 
 # platforms apis -> spring
 spring-boot = "4.0.1"
