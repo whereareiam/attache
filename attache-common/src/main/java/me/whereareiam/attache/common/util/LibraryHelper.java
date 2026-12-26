@@ -107,49 +107,6 @@ public final class LibraryHelper {
 	}
 
 	/**
-	 * Gets the relative partial Maven path to this library.
-	 * <p>
-	 * Example: {@code com/example/my-lib/1.0.0/}
-	 *
-	 * @param library the library
-	 * @return relative partial Maven path for this library
-	 */
-	@NotNull
-	public static String getPartialPath(@NotNull LibraryRequest library) {
-		requireNonNull(library, "library");
-
-		String groupId = library.getGroupId();
-		String artifactId = library.getArtifactId();
-		String version = library.getVersion();
-
-		return groupId.replace('.', '/') + '/' + artifactId + '/' + version + '/';
-	}
-
-	/**
-	 * Gets the relative Maven path to this library's artifact.
-	 * <p>
-	 * Example: {@code com/example/my-lib/1.0.0/my-lib-1.0.0.jar}
-	 *
-	 * @param library the library
-	 * @return relative Maven path for this library
-	 */
-	@NotNull
-	public static String getPath(@NotNull LibraryRequest library) {
-		requireNonNull(library, "library");
-
-		String partialPath = getPartialPath(library);
-		String artifactId = library.getArtifactId();
-		String version = library.getVersion();
-		String classifier = library.getClassifier();
-
-		String path = partialPath + artifactId + '-' + version;
-		if (classifier != null && !classifier.isEmpty())
-			path += '-' + classifier;
-
-		return path + ".jar";
-	}
-
-	/**
 	 * Gets the relative path to this library's relocated jar.
 	 *
 	 * @param library the library
@@ -162,8 +119,7 @@ public final class LibraryHelper {
 		if (!library.hasRelocations())
 			return null;
 
-		String path = getPath(library);
-		return path + "-relocated-" + Math.abs(library.getRelocations().hashCode()) + ".jar";
+		return library.getJarPath() + "-relocated-" + Math.abs(library.getRelocations().hashCode()) + ".jar";
 	}
 
 	@NotNull

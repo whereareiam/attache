@@ -4,8 +4,10 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import me.whereareiam.attache.LibraryDownloader;
 import me.whereareiam.attache.LibraryTransformer;
+import me.whereareiam.attache.Repositories;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
+import me.whereareiam.attache.type.RuntimeLibrary;
 import org.jetbrains.annotations.NotNull;
 import org.objectweb.asm.ClassVisitor;
 
@@ -16,7 +18,6 @@ import java.net.URL;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
 import java.util.Enumeration;
-import java.util.HexFormat;
 import java.util.ServiceLoader;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -35,12 +36,11 @@ import java.util.zip.ZipFile;
  */
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public final class DowngradeTransformer implements LibraryTransformer {
-	private static final String GROUP = "xyz.wagyourtail.jvmdowngrader";
-	// The JvmDowngrader this module is built with, whose stand-ins it downloads.
-	private static final String VERSION = "2.0.1";
-	// The SHA-256 of jvmdowngrader-java-api 2.0.1 on Maven Central.
-	private static final String JAVA_API_SHA256 = "e52a32873f878e64898bc04c7032cd08ed537b9e286f6b466c80c0724a209d2c";
-	private static final String MAVEN_CENTRAL = "https://repo1.maven.org/maven2/";
+	// The stand-ins of the JvmDowngrader this module is built with; they are asked for on Maven Central first.
+	private static final LibraryRequest JAVA_API =
+			RuntimeLibrary.DOWNGRADE_JAVA_API.request().repository(Repositories.MAVEN_CENTRAL).build();
+	private static final String GROUP = JAVA_API.getGroupId().replace("{}", ".");
+	private static final String VERSION = JAVA_API.getVersion();
 	private static final int CLASS_VERSION_OFFSET = 44;
 	// Raised whenever this transformer writes different jars, so plugins downgrade their libraries again.
 	private static final int REVISION = 1;
@@ -103,12 +103,7 @@ public final class DowngradeTransformer implements LibraryTransformer {
 	private Path javaApi() throws IOException {
 		if (javaApi != null) return javaApi;
 
-		LibraryRequest.LibraryRequestBuilder request = LibraryRequest.builder()
-				.groupId(GROUP)
-				.artifactId("jvmdowngrader-java-api")
-				.version(VERSION)
-				.checksum(HexFormat.of().parseHex(JAVA_API_SHA256))
-				.repository(MAVEN_CENTRAL);
+		LibraryRequest.LibraryRequestBuilder request = JAVA_API.toBuilder();
 		// Its downgrading steps call ASM, which the plugin may relocate; "{}" keeps a build from relocating the pattern.
 		String asm = ClassVisitor.class.getPackageName();
 		if (!asm.equals("org{}objectweb{}asm".replace("{}", ".")))

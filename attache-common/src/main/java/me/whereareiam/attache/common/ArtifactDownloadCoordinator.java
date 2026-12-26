@@ -2,7 +2,6 @@ package me.whereareiam.attache.common;
 
 import me.whereareiam.attache.common.DownloadAttempt.Failure;
 import me.whereareiam.attache.common.util.ArtifactIntegrity;
-import me.whereareiam.attache.common.util.LibraryHelper;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.type.VerbosityMode;
 import org.jetbrains.annotations.NotNull;
@@ -45,7 +44,7 @@ final class ArtifactDownloadCoordinator {
 
 	@NotNull
 	Path download(@NotNull LibraryRequest normalizedLibrary) throws IOException, URISyntaxException, NoSuchAlgorithmException {
-		Path file = saveDirectory.resolve(LibraryHelper.getPath(normalizedLibrary));
+		Path file = saveDirectory.resolve(normalizedLibrary.getJarPath());
 		CompletableFuture<Path> future = new CompletableFuture<>();
 		CompletableFuture<Path> existing = inFlightDownloads.putIfAbsent(file, future);
 		if (existing != null)

@@ -2,8 +2,8 @@ package me.whereareiam.attache.common.util;
 
 import me.whereareiam.attache.LibraryManager;
 import me.whereareiam.attache.common.classloader.IsolatedClassLoader;
-import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
+import me.whereareiam.attache.type.RuntimeLibrary;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.File;
@@ -24,6 +24,12 @@ import static me.whereareiam.attache.common.util.LibraryHelper.replaceWithDots;
  * @see <a href="https://github.com/lucko/jar-relocator">Luck's Jar Relocator</a>
  */
 public class RelocationHelper {
+	/**
+	 * Luck's Jar Relocator and the ASM it needs
+	 */
+	private static final List<RuntimeLibrary> TOOLS =
+			List.of(RuntimeLibrary.ASM, RuntimeLibrary.ASM_COMMONS, RuntimeLibrary.JAR_RELOCATOR);
+
 	/**
 	 * me.lucko.jarrelocator.JarRelocator class name for reflections
 	 */
@@ -66,34 +72,8 @@ public class RelocationHelper {
 		this.classLoader = new IsolatedClassLoader();
 
 		try {
-			// Load ASM library (required by jar-relocator)
-			classLoader.addPath(libraryManager.downloadLibrary(
-					LibraryRequest.builder()
-							.groupId("org{}ow2{}asm")
-							.artifactId("asm")
-							.version("9.9")
-							.fallbackRepository("https://repo1.maven.org/maven2/")
-							.build()
-			));
-
-			classLoader.addPath(libraryManager.downloadLibrary(
-					LibraryRequest.builder()
-							.groupId("org{}ow2{}asm")
-							.artifactId("asm-commons")
-							.version("9.9")
-							.fallbackRepository("https://repo1.maven.org/maven2/")
-							.build()
-			));
-
-			// Load jar-relocator
-			classLoader.addPath(libraryManager.downloadLibrary(
-					LibraryRequest.builder()
-							.groupId("me{}lucko")
-							.artifactId("jar-relocator")
-							.version("1.9")
-							.fallbackRepository("https://registry.whereareiam.me/maven/packages/")
-							.build()
-			));
+			for (RuntimeLibrary library : TOOLS)
+				classLoader.addPath(libraryManager.downloadLibrary(library.request().build()));
 
 			Class<?> jarRelocatorClass = classLoader.loadClass(JAR_RELOCATOR_CLASS);
 			Class<?> relocationClass = classLoader.loadClass(RELOCATION_CLASS);

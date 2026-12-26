@@ -1,6 +1,7 @@
 package me.whereareiam.attache.plugin.gradle;
 
 import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension;
+import me.whereareiam.attache.plugin.gradle.task.AttacheLibraryFolderTask;
 import me.whereareiam.attache.plugin.gradle.task.GenerateAttacheDescriptorTask;
 import org.gradle.api.Plugin;
 import org.gradle.api.Project;
@@ -26,6 +27,11 @@ public class AttachePlugin implements Plugin<Project> {
 	public static final String ATTACHE_ONLY_CONFIGURATION = "attacheOnly";
 	public static final String ATTACHE_MANIFEST_CONFIGURATION = "attacheManifest";
 	public static final String GENERATE_TASK = "generateAttacheDescriptor";
+	public static final String LIBRARY_FOLDER_TASK = "attacheLibraryFolder";
+	/**
+	 * The configuration through which another project of the build takes the library folder.
+	 */
+	public static final String LIBRARY_FOLDER_CONFIGURATION = "attacheLibraryFolderElements";
 
 	@Override
 	public void apply(Project project) {
@@ -91,11 +97,30 @@ public class AttachePlugin implements Plugin<Project> {
 			SourceSetContainer sourceSets = project.getExtensions().getByType(SourceSetContainer.class);
 			sourceSets.named("main", sourceSet -> sourceSet.getResources().srcDir(descriptorTask.map(GenerateAttacheDescriptorTask::getOutputDirectory)));
 			project.getTasks().named(JavaPlugin.PROCESS_RESOURCES_TASK_NAME, task -> task.dependsOn(descriptorTask));
+
+			registerLibraryFolder(project);
 		});
 
 		project.getPluginManager().withPlugin("java-library", unused ->
 				project.getConfigurations().named("compileOnlyApi", configuration -> configuration.extendsFrom(attacheApi))
 		);
+	}
+
+	/**
+	 * Registers the task that fills the project's library folder, and offers the folder to other projects.
+	 */
+	private static void registerLibraryFolder(@NotNull Project project) {
+		var folder = project.getTasks().register(LIBRARY_FOLDER_TASK, AttacheLibraryFolderTask.class, task -> {
+			task.setGroup("attache");
+			task.setDescription("Fills a folder with every library the project declares, as Attache keeps them.");
+			task.getOutputDirectory().convention(project.getLayout().getBuildDirectory().dir("attache/libraries"));
+			task.getLibraries().convention(project.provider(() -> AttacheLibraryFolderTask.librariesOf(project)));
+		});
+		project.getConfigurations().create(LIBRARY_FOLDER_CONFIGURATION, configuration -> {
+			configuration.setCanBeConsumed(true);
+			configuration.setCanBeResolved(false);
+			configuration.getOutgoing().artifact(folder.flatMap(AttacheLibraryFolderTask::getOutputDirectory));
+		});
 	}
 
 	/**

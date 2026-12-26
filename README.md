@@ -241,6 +241,36 @@ project(":identica-provider:provider-premium:premium")
 -> META-INF/attache/identica-provider/provider-premium/premium/attache.xml
 ```
 
+#### A folder with every library
+
+`./gradlew attacheLibraryFolder` fills `build/attache/libraries` with every library the project declares, the libraries of
+its groups included, laid out as Attache keeps them. An application that starts with a copy of it as its save directory
+downloads none of them. Use it for tests that start many servers, or for a server without internet access.
+
+The folder also holds what Attache needs for its own work: its dependency resolver, and the tools that relocate
+libraries and downgrade them for an older Java. Gradle takes them from your build's repositories, so list Attache's
+repository there next to Maven Central. Attache still fetches `-SNAPSHOT` libraries at every start.
+
+Another project of the build takes the folder through `attacheLibraryFolderElements`. This one collects the libraries of
+every project that declares some:
+
+```kotlin
+val libraries = configurations.create("libraries")
+
+rootProject.subprojects {
+    val path = path
+    pluginManager.withPlugin("me.whereareiam.attache") {
+        libraries.dependencies.add(dependencies.project(path, "attacheLibraryFolderElements"))
+    }
+}
+
+tasks.register<Sync>("collectLibraries") {
+    from(libraries)
+    into(layout.buildDirectory.dir("libraries"))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+```
+
 At runtime, Attache managers can scan `META-INF/attache/**/attache.xml`, merge all discovered fragments, and load the declared libraries when `loadDescriptors()` is called.
 
 ## Usage
