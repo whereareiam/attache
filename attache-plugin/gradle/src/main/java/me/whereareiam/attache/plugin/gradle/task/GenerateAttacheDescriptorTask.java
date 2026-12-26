@@ -5,27 +5,17 @@ import me.whereareiam.attache.descriptor.AttacheDescriptorCodec;
 import me.whereareiam.attache.descriptor.AttacheDescriptorFragment;
 import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
 import me.whereareiam.attache.model.RelocationRule;
-import me.whereareiam.attache.plugin.gradle.AttachePlugin;
 import me.whereareiam.attache.plugin.gradle.AttacheNotation;
+import me.whereareiam.attache.plugin.gradle.DeclaredLibraries;
+import me.whereareiam.attache.plugin.gradle.DeclaredLibraries.ReachedJar;
 import me.whereareiam.attache.plugin.gradle.extension.AttacheExtension;
-import me.whereareiam.attache.plugin.gradle.extension.AttacheGroup;
 import me.whereareiam.attache.plugin.gradle.model.AttacheLibraryMetadata;
-import me.whereareiam.attache.plugin.gradle.model.DescriptorExcludedDependency;
 import me.whereareiam.attache.plugin.gradle.model.DescriptorRelocation;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
 import org.gradle.api.Project;
-import org.gradle.api.artifacts.Configuration;
-import org.gradle.api.artifacts.Dependency;
-import org.gradle.api.artifacts.ExternalModuleDependency;
-import org.gradle.api.artifacts.ProjectDependency;
 import org.gradle.api.artifacts.ResolvedArtifact;
-import org.gradle.api.artifacts.ResolvedConfiguration;
-import org.gradle.api.artifacts.ResolvedDependency;
-import org.gradle.api.attributes.Attribute;
-import org.gradle.api.attributes.AttributeContainer;
 import org.gradle.api.file.DirectoryProperty;
-import org.gradle.api.plugins.JavaPlugin;
 import org.gradle.api.provider.Property;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.OutputDirectory;
@@ -38,10 +28,8 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -122,25 +110,7 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 	@NotNull
 	public static AttacheDescriptorFragment buildDescriptorFragment(@NotNull org.gradle.api.Project project) {
 		AttacheExtension extension = project.getExtensions().getByType(AttacheExtension.class);
-		Configuration attache = project.getConfigurations().getByName(AttachePlugin.ATTACHE_CONFIGURATION);
-		Configuration attacheOnly = project.getConfigurations().getByName(AttachePlugin.ATTACHE_ONLY_CONFIGURATION);
-		validateDependencies(attache);
-		validateDependencies(attacheOnly);
-
-		LinkedHashMap<String, ExternalModuleDependency> declared = new LinkedHashMap<>();
-		LinkedHashSet<String> defaultRoots = new LinkedHashSet<>();
-		collectDeclared(attache, declared, defaultRoots);
-		collectDeclared(attacheOnly, declared, defaultRoots);
-
-		LinkedHashMap<String, Set<String>> groupsOfRoot = new LinkedHashMap<>();
-		for (AttacheGroup group : extension.getGroups()) {
-			Configuration configuration = project.getConfigurations().getByName(AttachePlugin.groupConfigurationName(group.getName()));
-			validateDependencies(configuration);
-			LinkedHashSet<String> roots = new LinkedHashSet<>();
-			collectDeclared(configuration, declared, roots);
-			roots.removeAll(defaultRoots);
-			roots.forEach(root -> groupsOfRoot.computeIfAbsent(root, unused -> new LinkedHashSet<>()).add(group.getName()));
-		}
+		DeclaredLibraries declared = DeclaredLibraries.of(project);
 
 		AttacheDescriptorFragment fragment = new AttacheDescriptorFragment();
 		fragment.setProjectPath(project.getPath());
@@ -150,17 +120,16 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 		extension.getRelocations().getOrElse(java.util.List.of()).stream()
 				.map(GenerateAttacheDescriptorTask::relocationRule)
 				.forEach(fragment.getRelocations()::add);
-		if (declared.isEmpty()) return fragment;
 
-		for (ReachedJar jar : resolveDeclared(project, extension, declared).values()) {
-			List<String> defaultParents = jar.parents().stream().filter(defaultRoots::contains).toList();
+		for (ReachedJar jar : declared.jars()) {
+			List<String> defaultParents = jar.parents().stream().filter(declared.getDefaults()::contains).toList();
 			if (!defaultParents.isEmpty()) {
 				fragment.getLibraries().add(libraryOf(project, extension, jar, settingsFrom(jar, defaultParents)));
 				continue;
 			}
 
 			LinkedHashSet<String> groups = new LinkedHashSet<>();
-			jar.parents().forEach(parent -> groups.addAll(groupsOfRoot.getOrDefault(parent, Set.of())));
+			jar.parents().forEach(parent -> groups.addAll(declared.getGroups().getOrDefault(parent, Set.of())));
 			for (String group : groups) {
 				AttacheDescriptorLibrary grouped = libraryOf(project, extension, jar, settingsFrom(jar, List.copyOf(jar.parents())));
 				grouped.setGroup(group);
@@ -169,86 +138,6 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 		}
 
 		return fragment;
-	}
-
-	private static void collectDeclared(
-			@NotNull Configuration configuration,
-			@NotNull Map<String, ExternalModuleDependency> declared,
-			@NotNull Set<String> roots
-	) {
-		for (Dependency dependency : configuration.getAllDependencies()) {
-			String key = AttacheNotation.keyFromNotation(dependency.getGroup() + ':' + dependency.getName());
-			declared.putIfAbsent(key, (ExternalModuleDependency) dependency);
-			roots.add(key);
-		}
-	}
-
-	/** Every jar Gradle resolves for the declared libraries, by its coordinates, with the declared libraries that reach it. */
-	@NotNull
-	private static Map<String, ReachedJar> resolveDeclared(
-			@NotNull Project project,
-			@NotNull AttacheExtension extension,
-			@NotNull Map<String, ExternalModuleDependency> declared
-	) {
-		Dependency[] dependencies = declared.entrySet().stream()
-				.map(entry -> resolvable(entry.getValue(), extension, entry.getKey()))
-				.toArray(Dependency[]::new);
-		Configuration resolution = project.getConfigurations().detachedConfiguration(dependencies);
-		resolution.setCanBeConsumed(false);
-		AttributeContainer runtime = project.getConfigurations().getByName(JavaPlugin.RUNTIME_CLASSPATH_CONFIGURATION_NAME).getAttributes();
-		for (Attribute<?> attribute : runtime.keySet()) copyAttribute(runtime, resolution.getAttributes(), attribute);
-
-		ResolvedConfiguration resolved = resolution.getResolvedConfiguration();
-		resolved.rethrowFailure();
-
-		LinkedHashMap<String, ReachedJar> reached = new LinkedHashMap<>();
-		for (ResolvedDependency first : resolved.getFirstLevelModuleDependencies()) {
-			String root = AttacheNotation.keyFromNotation(first.getModuleGroup() + ':' + first.getModuleName());
-			if (!declared.containsKey(root)) {
-				throw new GradleException("Gradle resolved " + first.getName() + " for no declared Attache library of project " + project.getPath());
-			}
-
-			collectReached(first, root, reached, new LinkedHashSet<>());
-		}
-
-		return reached;
-	}
-
-	@NotNull
-	private static Dependency resolvable(
-			@NotNull ExternalModuleDependency declared,
-			@NotNull AttacheExtension extension,
-			@NotNull String key
-	) {
-		ExternalModuleDependency dependency = declared.copy();
-		AttacheLibraryMetadata spec = extension.getLibraryMetadata().get(key);
-		dependency.setTransitive(spec == null ? extension.getTransitive().getOrElse(false) : spec.getTransitive().getOrElse(false));
-		if (spec != null) {
-			for (DescriptorExcludedDependency excluded : spec.getExcludedTransitiveDependencies().getOrElse(java.util.List.of())) {
-				dependency.exclude(Map.of("group", excluded.getGroupId(), "module", excluded.getArtifactId()));
-			}
-		}
-
-		return dependency;
-	}
-
-	private static void collectReached(
-			@NotNull ResolvedDependency dependency,
-			@NotNull String root,
-			@NotNull Map<String, ReachedJar> reached,
-			@NotNull Set<ResolvedDependency> visited
-	) {
-		if (!visited.add(dependency)) return;
-
-		for (ResolvedArtifact artifact : dependency.getModuleArtifacts()) {
-			if (!isJar(artifact)) continue;
-
-			String classifier = artifact.getClassifier() == null ? "" : artifact.getClassifier();
-			String key = artifact.getModuleVersion().getId().getGroup() + ':' + artifact.getName() + ':' + classifier;
-			reached.computeIfAbsent(key, unused -> new ReachedJar(artifact, new LinkedHashSet<>())).parents().add(root);
-		}
-
-		for (ResolvedDependency child : dependency.getChildren()) collectReached(child, root, reached, visited);
 	}
 
 	/**
@@ -317,22 +206,10 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 		return library;
 	}
 
-	private static <T> void copyAttribute(@NotNull AttributeContainer from, @NotNull AttributeContainer to, @NotNull Attribute<T> attribute) {
-		to.attribute(attribute, Objects.requireNonNull(from.getAttribute(attribute)));
-	}
-
 	/** Whether Gradle took the jar from this machine's local Maven repository, whose files it uses in place. */
 	private static boolean isFromMavenLocal(@NotNull ResolvedArtifact artifact) {
 		Path repository = Path.of(URI.create(Repositories.mavenLocal()));
 		return artifact.getFile().toPath().startsWith(repository);
-	}
-
-	private static boolean isJar(@NotNull ResolvedArtifact artifact) {
-		return "jar".equalsIgnoreCase(artifact.getExtension()) || "jar".equalsIgnoreCase(artifact.getType());
-	}
-
-	/** A jar Gradle resolved, and the declared libraries that reach it. */
-	private record ReachedJar(@NotNull ResolvedArtifact artifact, @NotNull Set<String> parents) {
 	}
 
 	@NotNull
@@ -342,16 +219,4 @@ public abstract class GenerateAttacheDescriptorTask extends DefaultTask {
 				.relocatedPattern(relocation.getRelocatedPattern())
 				.build();
 	}
-
-	private static void validateDependencies(@NotNull Configuration configuration) {
-		for (Dependency dependency : configuration.getAllDependencies()) {
-			if (dependency instanceof ProjectDependency) {
-				throw new GradleException("Attache configuration does not support project dependencies: " + dependency);
-			}
-			if (!(dependency instanceof ExternalModuleDependency)) {
-				throw new GradleException("Attache configuration only supports external module dependencies: " + dependency);
-			}
-		}
-	}
-
 }

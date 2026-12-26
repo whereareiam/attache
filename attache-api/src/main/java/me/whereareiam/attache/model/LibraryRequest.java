@@ -157,6 +157,22 @@ public class LibraryRequest {
 	}
 
 	/**
+	 * Gets where this library's jar lies in a Maven repository and in the folder Attache keeps libraries in, whose
+	 * layout is the same: {@code com/example/my-lib/1.0.0/my-lib-1.0.0.jar}. Attache does not download a library whose
+	 * jar lies there already, unless it is a snapshot or has another checksum than the one requested.
+	 *
+	 * @return the path relative to the repository or folder, with {@code /} between its parts
+	 */
+	@NotNull
+	public String getJarPath() {
+		String group = groupId.replace("{}", ".").replace('.', '/');
+		String artifact = artifactId.replace("{}", ".");
+		String jar = artifact + '-' + version + (hasClassifier() ? '-' + classifier : "") + ".jar";
+
+		return group + '/' + artifact + '/' + version + '/' + jar;
+	}
+
+	/**
 	 * Gets a concise, human-readable string representation of this library.
 	 *
 	 * @return string representation

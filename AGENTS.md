@@ -23,7 +23,9 @@ standalone Java applications, and ships a Gradle plugin that generates the descr
   runs in a class loader of its own above the JDK and calls through `Downgrader`, a service of that loader. A
   transformer names its `LibraryTransformerFactory` in `META-INF/services`, so a bootstrap registers it by itself.
 - `attache-plugin/gradle`: the Gradle plugins `me.whereareiam.attache` and `me.whereareiam.attache.bootstrap`,
-  published as `me.whereareiam:attache-gradle-plugin` with their plugin markers. The bootstrap plugin builds the jar
+  published as `me.whereareiam:attache-gradle-plugin` with their plugin markers. `attacheLibraryFolder` lays out every
+  library a project loads as the runtime keeps them; the runtime's own are `RuntimeLibrary` in `attache-api`, which
+  both read. The bootstrap plugin builds the jar
   a server loads from the `bootstrap` configuration and source set and knows no platform.
 - `build-logic/`: conventions: `library`, `bundle`, `platform`, `transformer`, `gradle-plugin`, `publication`, `toolchain`
   (Java 17 bytecode), `testing`.

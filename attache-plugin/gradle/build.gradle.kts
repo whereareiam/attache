@@ -25,3 +25,29 @@ dependencies {
     implementation(projects.attacheApi)
     implementation(libs.shadow)
 }
+
+// The runtime of this version, whose dependency resolver a library folder holds.
+tasks.processResources {
+    val version = project.version.toString()
+    inputs.property("version", version)
+    filesMatching("**/attache.properties") { expand("version" to version) }
+}
+
+// The resolver and the relocator as a Maven repository, so the plugin's tests need none published.
+val resolverTestRepository = configurations.create("resolverTestRepository") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+
+dependencies {
+    resolverTestRepository(project(mapOf("path" to ":attache-resolver", "configuration" to "resolverTestRepository")))
+}
+
+tasks.test {
+    val repository: FileCollection = resolverTestRepository
+    inputs.files(repository).withPropertyName("resolverTestRepository").withPathSensitivity(PathSensitivity.RELATIVE)
+    val version = project.version.toString()
+    jvmArgumentProviders.add {
+        listOf("-Dattache.test.resolverRepository=${repository.singleFile.absolutePath}", "-Dattache.test.version=$version")
+    }
+}

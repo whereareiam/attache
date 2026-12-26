@@ -424,7 +424,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		Collection<String> repos = resolveRepositories(library);
 
 		for (String repository : repos) {
-			urls.add(repository + LibraryHelper.getPath(library));
+			urls.add(repository + library.getJarPath());
 		}
 
 		return Collections.unmodifiableSet(urls);

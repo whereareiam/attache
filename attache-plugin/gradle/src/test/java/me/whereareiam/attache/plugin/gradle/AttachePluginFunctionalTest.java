@@ -353,6 +353,66 @@ class AttachePluginFunctionalTest {
 	}
 
 	@Test
+	void fillsAFolderWithEveryLibraryAnotherProjectTakes() throws Exception {
+		writeFile("settings.gradle.kts", """
+				rootProject.name = "fixture"
+				include(":module")
+
+				dependencyResolutionManagement {
+				    repositories {
+				        maven(uri("%s")) { metadataSources { artifact() } }
+				        mavenCentral()
+				    }
+				}
+				""".formatted(Path.of(System.getProperty("attache.test.resolverRepository")).toUri()));
+		writeFile("module/build.gradle.kts", """
+				plugins {
+				    java
+				    id("me.whereareiam.attache")
+				}
+
+				dependencies {
+				    attache("org.apache.commons:commons-text:1.12.0")
+				}
+
+				attache {
+				    transitive.set(true)
+				    group("json") {
+				        library("com.google.code.gson:gson:2.13.2") { transitive.set(false) }
+				    }
+				}
+				""");
+		writeFile("build.gradle.kts", """
+				val libraries by configurations.creating
+
+				dependencies {
+				    libraries(project(":module", "attacheLibraryFolderElements"))
+				}
+
+				tasks.register<Sync>("collect") {
+				    from(libraries)
+				    into(layout.buildDirectory.dir("collected"))
+				}
+				""");
+
+		GradleRunner runner = GradleRunner.create().withProjectDir(tempDir.toFile()).withPluginClasspath().withArguments("collect");
+		assertEquals(SUCCESS, runner.build().task(":module:attacheLibraryFolder").getOutcome());
+		assertEquals(UP_TO_DATE, runner.build().task(":module:attacheLibraryFolder").getOutcome());
+
+		String resolver = "me/whereareiam/attache-resolver/%1$s/attache-resolver-%1$s.jar".formatted(System.getProperty("attache.test.version"));
+		assertEquals(Set.of(
+				"org/apache/commons/commons-text/1.12.0/commons-text-1.12.0.jar",
+				"org/apache/commons/commons-lang3/3.14.0/commons-lang3-3.14.0.jar",
+				"com/google/code/gson/gson/2.13.2/gson-2.13.2.jar",
+				"org/ow2/asm/asm/9.9/asm-9.9.jar",
+				"org/ow2/asm/asm-commons/9.9/asm-commons-9.9.jar",
+				"me/lucko/jar-relocator/1.9/jar-relocator-1.9.jar",
+				"xyz/wagyourtail/jvmdowngrader/jvmdowngrader-java-api/2.0.1/jvmdowngrader-java-api-2.0.1.jar",
+				resolver
+		), filesOf(tempDir.resolve("build/collected")));
+	}
+
+	@Test
 	void rejectsInvalidGroupName() throws Exception {
 		writeFile("settings.gradle.kts", "rootProject.name = \"fixture\"\n");
 		writeFile("build.gradle.kts", """
@@ -953,6 +1013,15 @@ class AttachePluginFunctionalTest {
 		Path descriptor = tempDir.resolve(subproject + "/build/generated/resources/attache/META-INF/attache/" + subproject + "/attache.xml");
 		try (InputStream content = Files.newInputStream(descriptor)) {
 			return AttacheDescriptorCodec.decode(content);
+		}
+	}
+
+	/** The paths of a folder's files, relative to it. */
+	private static Set<String> filesOf(Path folder) throws Exception {
+		try (Stream<Path> files = Files.walk(folder)) {
+			return files.filter(Files::isRegularFile)
+					.map(file -> folder.relativize(file).toString().replace(File.separatorChar, '/'))
+					.collect(Collectors.toSet());
 		}
 	}
 

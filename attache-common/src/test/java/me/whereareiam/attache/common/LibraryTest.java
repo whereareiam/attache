@@ -171,8 +171,7 @@ class LibraryTest {
 				.version("1.0.0")
 				.build();
 
-		assertEquals("com/example/test-lib/1.0.0/", LibraryHelper.getPartialPath(library));
-		assertEquals("com/example/test-lib/1.0.0/test-lib-1.0.0.jar", LibraryHelper.getPath(library));
+		assertEquals("com/example/test-lib/1.0.0/test-lib-1.0.0.jar", library.getJarPath());
 	}
 }
 
