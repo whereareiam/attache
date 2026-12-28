@@ -5,6 +5,7 @@ import me.whereareiam.attache.common.BaseLibraryManager;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
 import me.whereareiam.attache.resolution.DependencyResolver;
+import me.whereareiam.attache.resolution.model.DeclaredDependency;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import me.whereareiam.attache.type.Level;
@@ -24,6 +25,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.stream.StreamSupport;
@@ -348,6 +350,11 @@ class RelocationIntegrationTest {
 		@Override
 		public @NotNull List<ResolvedDependency> resolve(@NotNull List<LibraryRequest> libraries, @NotNull Collection<String> repositories) {
 			return List.of();
+		}
+
+		@Override
+		public @NotNull Optional<List<DeclaredDependency>> declaredDependencies(@NotNull LibraryRequest library, @NotNull Collection<String> repositories) {
+			return Optional.of(List.of());
 		}
 
 		@Override

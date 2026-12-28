@@ -1,6 +1,7 @@
 package me.whereareiam.attache.resolution;
 
 import me.whereareiam.attache.model.LibraryRequest;
+import me.whereareiam.attache.resolution.model.DeclaredDependency;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import org.jetbrains.annotations.NotNull;
@@ -9,6 +10,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Resolves a library's runtime dependencies without exposing a Maven implementation to callers.
@@ -52,6 +54,17 @@ public interface DependencyResolver extends AutoCloseable {
 
 		return dependencies;
 	}
+
+	/**
+	 * Reads which jars a library's published Maven record names as needed at runtime, without resolving them or
+	 * downloading a jar. Optional ones are left out, as they are for a project that depends on the library.
+	 *
+	 * @param library normalized request; its exclusions are not applied
+	 * @param repositories ordered repository URLs
+	 * @return the named dependencies, or empty when no repository holds this version of the library
+	 * @throws IllegalStateException when the repositories cannot tell, because one is unreachable or the record is broken
+	 */
+	@NotNull Optional<List<DeclaredDependency>> declaredDependencies(@NotNull LibraryRequest library, @NotNull Collection<String> repositories);
 
 	/**
 	 * Orders versions as the repositories' format does, oldest first: Maven's version order.

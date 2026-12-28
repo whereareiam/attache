@@ -110,6 +110,37 @@ class MavenDependencyResolverTest {
 		}
 	}
 
+	@Test
+	void readsWhatALibraryDeclaresWithoutDownloadingAJar() throws Exception {
+		try (Repository repository = new Repository(); var resolver = new MavenDependencyResolver(directory)) {
+			var root = LibraryRequest.builder().groupId("test").artifactId("root").version("1").build();
+			var declared = resolver.declaredDependencies(root, List.of(repository.url())).orElseThrow();
+
+			assertEquals(List.of("compile:1", "runtime:1", "excluded:1"), declared.stream()
+					.map(dependency -> dependency.getArtifactId() + ':' + dependency.getVersion()).toList());
+			assertEquals(1, repository.requests("root-1.pom"));
+			assertEquals(0, repository.requests("root-1.jar"));
+			assertEquals(0, repository.requests("compile-1.pom"));
+
+			int requests = repository.total();
+			resolver.declaredDependencies(root, List.of(repository.url()));
+			assertEquals(requests, repository.total());
+		}
+	}
+
+	@Test
+	void tellsAVersionNoRepositoryHoldsFromARepositoryThatDoesNotAnswer() throws Exception {
+		var absent = LibraryRequest.builder().groupId("test").artifactId("absent").version("1").build();
+		try (Repository repository = new Repository(); var resolver = new MavenDependencyResolver(directory)) {
+			assertTrue(resolver.declaredDependencies(absent, List.of(repository.url())).isEmpty());
+
+			String stopped = repository.url();
+			repository.close();
+			var other = absent.toBuilder().artifactId("root").build();
+			assertThrows(IllegalStateException.class, () -> resolver.declaredDependencies(other, List.of(stopped)));
+		}
+	}
+
 	private static List<LibraryRequest> dependents(List<ResolvedDependency> graph, String artifactId) {
 		return graph.stream()
 				.filter(dependency -> dependency.getArtifact().getArtifactId().equals(artifactId))
@@ -139,7 +170,7 @@ class MavenDependencyResolverTest {
 				String path = exchange.getRequestURI().getPath();
 				requests.computeIfAbsent(path, ignored -> new AtomicInteger()).incrementAndGet();
 				byte[] bytes = null;
-				if (path.endsWith(".pom")) {
+				if (path.endsWith(".pom") && !path.contains("/absent/")) {
 					String file = path.substring(path.lastIndexOf('/') + 1);
 					String version = path.substring(0, path.lastIndexOf('/'));
 					version = version.substring(version.lastIndexOf('/') + 1);
@@ -159,7 +190,7 @@ class MavenDependencyResolverTest {
 					} + "</dependencies>";
 					bytes = ("<project><modelVersion>4.0.0</modelVersion><groupId>test</groupId><artifactId>"
 							+ artifact + "</artifactId><version>" + version + "</version>" + dependencies + "</project>").getBytes(StandardCharsets.UTF_8);
-				} else if (path.endsWith(".jar") && !path.endsWith("excluded-1.jar")) bytes = jar;
+				} else if (path.endsWith(".jar") && !path.endsWith("excluded-1.jar") && !path.contains("/absent/")) bytes = jar;
 				if (bytes == null) exchange.sendResponseHeaders(404, -1);
 				else if (exchange.getRequestMethod().equals("HEAD")) exchange.sendResponseHeaders(200, -1);
 				else {

@@ -125,7 +125,10 @@ The descriptor lists what Gradle resolves for the declared libraries: every jar 
 with its conflict resolution, platforms and constraints, so the application loads what the build was tested with and
 never resolves them again. A library's `transitive` switch and `excludeTransitive` shape that resolution, and the jars a
 library brings take its repositories, relocations and isolation. When descriptors of one application list a library at
-several versions, the newest loads.
+several versions, the newest loads, and the libraries released together with it load at that version too: if one mod
+brings `configura-common` 3.1.0 and another one `comment` 3.0.0, which was made for `configura-common` 3.0.0, `comment`
+loads at 3.1.0. Attache knows such libraries by their published records, in which each names the other at exactly its own
+version. A library that was never published at the newer version stays at its own, and the log says so.
 
 Use the `attache {}` block only for Attache-specific metadata:
 
