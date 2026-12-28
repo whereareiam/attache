@@ -6,6 +6,7 @@ import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
 import me.whereareiam.attache.resolution.DependencyResolver;
 import me.whereareiam.attache.resolution.DependencyResolverFactory;
+import me.whereareiam.attache.resolution.model.DeclaredDependency;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import me.whereareiam.attache.type.Level;
@@ -18,6 +19,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
@@ -186,6 +188,11 @@ class TransitiveResolutionTest {
 		private boolean closed;
 
 		FakeResolver(Path file) { this.file = file; }
+
+		@Override
+		public @NotNull Optional<List<DeclaredDependency>> declaredDependencies(@NotNull LibraryRequest library, @NotNull Collection<String> repositories) {
+			return Optional.of(List.of());
+		}
 
 		@Override
 		public @NotNull Comparator<String> versionOrder() {

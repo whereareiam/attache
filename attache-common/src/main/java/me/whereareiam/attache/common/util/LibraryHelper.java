@@ -3,6 +3,7 @@ package me.whereareiam.attache.common.util;
 import me.whereareiam.attache.model.ExcludedDependency;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
+import me.whereareiam.attache.resolution.model.DeclaredDependency;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -120,6 +121,41 @@ public final class LibraryHelper {
 			return null;
 
 		return library.getJarPath() + "-relocated-" + Math.abs(library.getRelocations().hashCode()) + ".jar";
+	}
+
+	/**
+	 * Names the artifact a library is, whatever its version.
+	 *
+	 * @param library the library, normalized or not
+	 * @return a key equal for every version of the artifact
+	 */
+	@NotNull
+	public static String artifactKey(@NotNull LibraryRequest library) {
+		return artifactKey(library.getGroupId(), library.getArtifactId(), library.getClassifier());
+	}
+
+	/**
+	 * Names the artifact a dependency is, whatever its version.
+	 *
+	 * @param dependency the dependency a library declares
+	 * @return the key {@link #artifactKey(LibraryRequest)} gives a library of that artifact
+	 */
+	@NotNull
+	public static String artifactKey(@NotNull DeclaredDependency dependency) {
+		return artifactKey(dependency.getGroupId(), dependency.getArtifactId(), dependency.getClassifier());
+	}
+
+	/**
+	 * Names an artifact by its coordinates without the version.
+	 *
+	 * @param groupId    the Maven group
+	 * @param artifactId the Maven artifact
+	 * @param classifier the classifier, or null or empty for none
+	 * @return a key equal for every version of the artifact
+	 */
+	@NotNull
+	public static String artifactKey(@NotNull String groupId, @NotNull String artifactId, @Nullable String classifier) {
+		return replaceWithDots(groupId) + ':' + replaceWithDots(artifactId) + ':' + (classifier == null ? "" : classifier);
 	}
 
 	@NotNull

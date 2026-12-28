@@ -18,6 +18,7 @@ import me.whereareiam.attache.resolution.DependencyResolverFactory;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import me.whereareiam.attache.common.util.LibraryHelper;
+import me.whereareiam.attache.common.version.LibraryVersions;
 import me.whereareiam.attache.descriptor.AttacheDescriptorLibrary;
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.model.RelocationRule;
@@ -118,6 +119,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	private final RelocationCoordinator relocationCoordinator;
 	private final TransformationCoordinator transformationCoordinator;
 	private final PresentLibraries presentLibraries;
+	private final LibraryVersions libraryVersions;
 	private final LibraryBatchLoader libraryBatchLoader;
 	private final LibraryLoadMode libraryLoadMode;
 	private final ClasspathDescriptorLoader classpathDescriptorLoader = new ClasspathDescriptorLoader();
@@ -167,6 +169,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		this.relocationCoordinator = new RelocationCoordinator(this, this.saveDirectory);
 		this.transformationCoordinator = new TransformationCoordinator(this, this.saveDirectory);
 		this.presentLibraries = new PresentLibraries(this::getDescriptorClassLoader, this.logger);
+		this.libraryVersions = new LibraryVersions(this::dependencyResolver, this::resolveRepositories, this.logger);
 		this.libraryLoadMode = resolveLibraryLoadMode();
 		this.libraryBatchLoader = createLibraryBatchLoader(this.libraryLoadMode);
 		registerLibraryAdapter(LibraryRequest.class, request -> request);
@@ -526,13 +529,14 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 	 * artifact loads in one version. A dependency loads once for every distinct way the libraries that need it
 	 * load, with their relocations and class loader, as it would for each library on its own.
 	 *
-	 * @param requested the libraries to load together; of one artifact listed at several versions, the newest loads
+	 * @param requested the libraries to load together; of one artifact listed at several versions, the
+	 *                  newest loads, and the libraries released together with it follow to that version
 	 * @return the requests that load the libraries and their dependencies, none of them resolving further
 	 * @throws IllegalStateException if two libraries that resolve transitive dependencies are the same artifact
 	 */
 	@NotNull
 	protected List<LibraryRequest> resolveDependencyGraph(@NotNull List<LibraryRequest> requested) {
-		List<LibraryRequest> libraries = newestOfEachArtifact(requested);
+		List<LibraryRequest> libraries = libraryVersions.settle(requested);
 		List<LibraryRequest> roots = libraries.stream()
 				.filter(LibraryRequest::isResolveTransitiveDependencies)
 				.map(LibraryHelper::normalize)
@@ -541,7 +545,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 
 		Map<String, LibraryRequest> rootsByArtifact = new LinkedHashMap<>();
 		for (LibraryRequest root : roots) {
-			LibraryRequest existing = rootsByArtifact.putIfAbsent(artifactKey(root.getGroupId(), root.getArtifactId(), root.getClassifier()), root);
+			LibraryRequest existing = rootsByArtifact.putIfAbsent(LibraryHelper.artifactKey(root.getGroupId(), root.getArtifactId(), root.getClassifier()), root);
 			if (existing != null)
 				throw new IllegalStateException("Libraries " + existing + " and " + root + " are the same artifact in one dependency graph");
 		}
@@ -556,7 +560,7 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 		libraries.stream().filter(library -> !library.isResolveTransitiveDependencies()).forEach(requests::add);
 		for (ResolvedDependency dependency : dependencyResolver().resolve(roots, repositories)) {
 			ResolvedArtifact artifact = dependency.getArtifact();
-			LibraryRequest root = rootsByArtifact.remove(artifactKey(artifact.getGroupId(), artifact.getArtifactId(), artifact.getClassifier()));
+			LibraryRequest root = rootsByArtifact.remove(LibraryHelper.artifactKey(artifact.getGroupId(), artifact.getArtifactId(), artifact.getClassifier()));
 			if (root != null) requests.add(root.toBuilder().resolveTransitiveDependencies(false).build());
 
 			for (LibraryRequest dependent : dependency.getDependents()) {
@@ -600,42 +604,6 @@ public abstract class BaseLibraryManager implements LibraryManager, AutoCloseabl
 				.loader(dependent.getLoader())
 				.relocations(dependent.getRelocations())
 				.build();
-	}
-
-	/**
-	 * Keeps one version of every artifact: where descriptors list one artifact at several versions, as two parts of an
-	 * application that resolved it apart may, the newest is loaded, in the repositories' version order.
-	 */
-	@NotNull
-	private List<LibraryRequest> newestOfEachArtifact(@NotNull List<LibraryRequest> libraries) {
-		Map<String, Set<String>> versions = new LinkedHashMap<>();
-		for (LibraryRequest library : libraries) {
-			versions.computeIfAbsent(artifactKeyOf(library), unused -> new LinkedHashSet<>()).add(LibraryHelper.replaceWithDots(library.getVersion()));
-		}
-		if (versions.values().stream().allMatch(found -> found.size() == 1)) return libraries;
-
-		Comparator<String> order = dependencyResolver().versionOrder();
-		Map<String, String> newest = new LinkedHashMap<>();
-		versions.forEach((artifact, found) -> {
-			String chosen = found.stream().max(order).orElseThrow();
-			newest.put(artifact, chosen);
-			if (found.size() > 1) logger.info("Loading " + artifact + " at " + chosen + ", the newest of " + String.join(", ", found));
-		});
-
-		return libraries.stream()
-				.filter(library -> newest.get(artifactKeyOf(library)).equals(LibraryHelper.replaceWithDots(library.getVersion())))
-				.toList();
-	}
-
-	@NotNull
-	private static String artifactKeyOf(@NotNull LibraryRequest library) {
-		return artifactKey(LibraryHelper.replaceWithDots(library.getGroupId()), LibraryHelper.replaceWithDots(library.getArtifactId()),
-				library.getClassifier());
-	}
-
-	@NotNull
-	private static String artifactKey(@NotNull String groupId, @NotNull String artifactId, @Nullable String classifier) {
-		return groupId + ':' + artifactId + ':' + (classifier == null ? "" : classifier);
 	}
 
 	@Override

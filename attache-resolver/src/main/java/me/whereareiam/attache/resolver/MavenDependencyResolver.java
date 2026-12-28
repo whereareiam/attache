@@ -6,6 +6,7 @@ package me.whereareiam.attache.resolver;
 
 import me.whereareiam.attache.model.LibraryRequest;
 import me.whereareiam.attache.resolution.DependencyResolver;
+import me.whereareiam.attache.resolution.model.DeclaredDependency;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import org.apache.maven.repository.internal.MavenRepositorySystemUtils;
@@ -19,6 +20,7 @@ import org.eclipse.aether.collection.CollectRequest;
 import org.eclipse.aether.collection.DependencyCollectionException;
 import org.eclipse.aether.graph.Dependency;
 import org.eclipse.aether.graph.DependencyFilter;
+import org.eclipse.aether.util.repository.SimpleArtifactDescriptorPolicy;
 import org.eclipse.aether.util.version.GenericVersionScheme;
 import org.eclipse.aether.version.InvalidVersionSpecificationException;
 import org.eclipse.aether.version.Version;
@@ -26,8 +28,11 @@ import org.eclipse.aether.graph.DependencyNode;
 import org.eclipse.aether.graph.Exclusion;
 import org.eclipse.aether.repository.LocalRepository;
 import org.eclipse.aether.repository.RemoteRepository;
+import org.eclipse.aether.resolution.ArtifactDescriptorException;
+import org.eclipse.aether.resolution.ArtifactDescriptorRequest;
 import org.eclipse.aether.resolution.DependencyRequest;
 import org.eclipse.aether.resolution.DependencyResolutionException;
+import org.eclipse.aether.transfer.ArtifactNotFoundException;
 import org.eclipse.aether.supplier.RepositorySystemSupplier;
 import org.eclipse.aether.util.artifact.ArtifactIdUtils;
 import org.eclipse.aether.util.artifact.JavaScopes;
@@ -49,6 +54,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeSet;
@@ -67,6 +73,11 @@ public final class MavenDependencyResolver implements DependencyResolver {
 	 * artifact, also where another version of it won.
 	 */
 	private final RepositorySystemSession graphSession;
+	/**
+	 * Fails on a library no repository holds and on a broken record, which the other sessions take for one without
+	 * dependencies.
+	 */
+	private final RepositorySystemSession recordSession;
 	private final ReentrantReadWriteLock lifecycle = new ReentrantReadWriteLock();
 	private boolean closed;
 
@@ -80,6 +91,7 @@ public final class MavenDependencyResolver implements DependencyResolver {
 		try {
 			session = createSession(directory);
 			graphSession = createGraphSession(session);
+			recordSession = createRecordSession(session);
 		} catch (RuntimeException | Error failure) {
 			shutdownAfterFailure(failure);
 			throw failure;
@@ -104,6 +116,14 @@ public final class MavenDependencyResolver implements DependencyResolver {
 	private static @NotNull RepositorySystemSession createGraphSession(@NotNull RepositorySystemSession session) {
 		var configured = new DefaultRepositorySystemSession(session);
 		configured.setConfigProperty(ConflictResolver.CONFIG_PROP_VERBOSE, true);
+		configured.setReadOnly();
+
+		return configured;
+	}
+
+	private static @NotNull RepositorySystemSession createRecordSession(@NotNull RepositorySystemSession session) {
+		var configured = new DefaultRepositorySystemSession(session);
+		configured.setArtifactDescriptorPolicy(new SimpleArtifactDescriptorPolicy(false, false));
 		configured.setReadOnly();
 
 		return configured;
@@ -185,6 +205,56 @@ public final class MavenDependencyResolver implements DependencyResolver {
 		} finally {
 			lifecycle.readLock().unlock();
 		}
+	}
+
+	@Override
+	public @NotNull Optional<List<DeclaredDependency>> declaredDependencies(
+			@NotNull LibraryRequest library,
+			@NotNull Collection<String> repositories
+	) {
+		lifecycle.readLock().lock();
+		try {
+			if (closed) throw new IllegalStateException("Dependency resolver is closed");
+			if (repositories.isEmpty()) throw new IllegalArgumentException("At least one repository is required");
+
+			var remotes = repositories.stream().map(MavenDependencyResolver::repository).toList();
+			var request = new ArtifactDescriptorRequest(dependency(library, true).getArtifact(), remotes, null);
+
+			return Optional.of(system.readArtifactDescriptor(recordSession, request).getDependencies().stream()
+					.filter(MavenDependencyResolver::neededAtRuntime)
+					.map(MavenDependencyResolver::declaredDependency)
+					.toList());
+		} catch (ArtifactDescriptorException failure) {
+			if (isAbsent(failure)) return Optional.empty();
+
+			throw new IllegalStateException("Could not read the dependencies " + library + " declares", failure);
+		} finally {
+			lifecycle.readLock().unlock();
+		}
+	}
+
+	private static boolean isAbsent(@NotNull Throwable failure) {
+		for (Throwable cause = failure; cause != null; cause = cause.getCause())
+			if (cause instanceof ArtifactNotFoundException) return true;
+
+		return false;
+	}
+
+	private static boolean neededAtRuntime(@NotNull Dependency dependency) {
+		if (dependency.isOptional() || !dependency.getArtifact().getExtension().equals("jar")) return false;
+
+		return dependency.getScope().equals(JavaScopes.COMPILE) || dependency.getScope().equals(JavaScopes.RUNTIME);
+	}
+
+	private static @NotNull DeclaredDependency declaredDependency(@NotNull Dependency dependency) {
+		var artifact = dependency.getArtifact();
+
+		return DeclaredDependency.builder()
+				.groupId(artifact.getGroupId())
+				.artifactId(artifact.getArtifactId())
+				.version(artifact.getVersion())
+				.classifier(artifact.getClassifier().isEmpty() ? null : artifact.getClassifier())
+				.build();
 	}
 
 	/**

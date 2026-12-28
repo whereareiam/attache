@@ -1,6 +1,7 @@
 package me.whereareiam.attache.launcher;
 
 import me.whereareiam.attache.LibraryManager;
+import me.whereareiam.attache.resolution.model.DeclaredDependency;
 import me.whereareiam.attache.resolution.model.ResolvedArtifact;
 import me.whereareiam.attache.resolution.model.ResolvedDependency;
 import me.whereareiam.attache.common.util.LibraryHelper;
@@ -16,6 +17,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 
 /**
@@ -100,6 +102,14 @@ final class IsolatedDependencyResolver implements DependencyResolver {
 			@NotNull Collection<String> repositories
 	) {
 		return resolver.resolve(libraries, repositories);
+	}
+
+	@Override
+	public @NotNull Optional<List<DeclaredDependency>> declaredDependencies(
+			@NotNull LibraryRequest library,
+			@NotNull Collection<String> repositories
+	) {
+		return resolver.declaredDependencies(library, repositories);
 	}
 
 	@Override
